@@ -924,6 +924,31 @@ def sum_provider_tokens_since(db: Session, provider: str, since: datetime) -> in
     )
 
 
+def get_daily_usage_by_provider_and_model(
+    db: Session,
+    since: datetime,
+) -> list[tuple[str, str, int, int]]:
+    """Return `(provider, model, request_count, tokens_used)` rows since `since`."""
+    rows = (
+        db.query(
+            AgentRateLimitModel.provider,
+            AgentRateLimitModel.model,
+            func.count(AgentRateLimitModel.id),
+            func.coalesce(func.sum(AgentRateLimitModel.tokens_used), 0),
+        )
+        .filter(
+            AgentRateLimitModel.status == "success",
+            AgentRateLimitModel.created_at >= since,
+        )
+        .group_by(AgentRateLimitModel.provider, AgentRateLimitModel.model)
+        .all()
+    )
+    return [
+        (str(provider).lower().strip(), str(model).strip(), int(count or 0), int(tokens or 0))
+        for provider, model, count, tokens in rows
+    ]
+
+
 # ── Phase 5: Agent executions, live activity events & human approvals ─────────
 
 def create_agent_execution(

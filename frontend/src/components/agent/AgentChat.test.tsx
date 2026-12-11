@@ -396,4 +396,134 @@ describe('Phase 4 AgentChat & SettingsPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close guardrail explanation' }))
     expect(screen.queryByRole('region', { name: 'Physics Grounding details' })).not.toBeInTheDocument()
   })
+
+  it('displays per-provider and per-model token exhaustion stats in AI Agent tab and switches models cleanly', async () => {
+    const richSettings = {
+      llm_provider: 'groq',
+      llm_model: 'qwen/qwen3.8-27b',
+      agent_enabled: true,
+      auto_simulate_threshold: 5,
+      simulation_debounce_ms: 500,
+      configured_providers: ['groq', 'openrouter'],
+      available_llms: [
+        {
+          provider: 'groq',
+          label: 'Groq Cloud',
+          description: 'Groq LPU',
+          default_model: 'qwen/qwen3.8-27b',
+          configured: true,
+          models: [
+            { id: 'qwen/qwen3.8-27b', label: 'Qwen 3.8 27B (Default)' },
+            { id: 'openai/gpt-oss-20b', label: 'GPT-OSS 20B (High Free Quota)' },
+          ],
+        },
+        {
+          provider: 'openrouter',
+          label: 'OpenRouter',
+          description: 'OpenRouter',
+          default_model: 'qwen/qwen-2.5-72b-instruct',
+          configured: true,
+          models: [
+            { id: 'qwen/qwen-2.5-72b-instruct', label: 'Qwen 2.5 72B Instruct' },
+          ],
+        },
+      ],
+      token_usage: {
+        window: 'utc_daily',
+        resets_at: '2026-12-13T00:00:00Z',
+        user_hourly: { requests_used: 4, request_limit: 10 },
+        providers: [
+          {
+            provider: 'groq',
+            label: 'Groq Cloud',
+            configured: true,
+            tokens_used: 200000,
+            token_limit: 200000,
+            remaining_tokens: 0,
+            utilization_pct: 100.0,
+            requests_used: 6,
+            request_limit: 50,
+            is_exhausted: true,
+            quota_scope: 'provider_daily_utc',
+            models: [
+              {
+                id: 'qwen/qwen3.8-27b',
+                label: 'Qwen 3.8 27B (Default)',
+                tokens_used: 150000,
+                requests_used: 4,
+                provider_token_limit: 200000,
+                share_of_provider_pct: 75.0,
+              },
+              {
+                id: 'openai/gpt-oss-20b',
+                label: 'GPT-OSS 20B (High Free Quota)',
+                tokens_used: 50000,
+                requests_used: 2,
+                provider_token_limit: 200000,
+                share_of_provider_pct: 25.0,
+              },
+            ],
+          },
+          {
+            provider: 'openrouter',
+            label: 'OpenRouter',
+            configured: true,
+            tokens_used: 0,
+            token_limit: 200000,
+            remaining_tokens: 200000,
+            utilization_pct: 0.0,
+            requests_used: 0,
+            request_limit: 50,
+            is_exhausted: false,
+            quota_scope: 'provider_daily_utc',
+            models: [
+              {
+                id: 'qwen/qwen-2.5-72b-instruct',
+                label: 'Qwen 2.5 72B Instruct',
+                tokens_used: 0,
+                requests_used: 0,
+                provider_token_limit: 200000,
+                share_of_provider_pct: 0.0,
+              },
+            ],
+          },
+        ],
+      },
+      max_requests_per_user_per_hour: 10,
+      max_requests_per_day_global: 50,
+    }
+    useSettingsStore.setState({ settings: richSettings })
+    vi.spyOn(agentApi, 'getPublicSettings').mockResolvedValue(richSettings)
+    vi.spyOn(agentApi, 'getAgentHistory').mockResolvedValue({
+      circuit_id: 'c-123',
+      thread_id: 'circuit_c-123',
+      messages: [],
+    })
+    const switchSpy = vi.spyOn(agentApi, 'updateLLMSettings').mockResolvedValue({
+      ...richSettings,
+      llm_provider: 'openrouter',
+      llm_model: 'qwen/qwen-2.5-72b-instruct',
+    })
+
+    render(<AgentChat />)
+
+    const pill = screen.getByTestId('agent-token-quota-pill')
+    expect(pill).toHaveTextContent('200.0K / 200.0K tok (100%)')
+
+    fireEvent.click(pill)
+    expect(screen.getByLabelText('Quick LLM switcher')).toBeInTheDocument()
+    expect(screen.getByText('Exhausted')).toBeInTheDocument()
+
+    const perModelRegion = screen.getByLabelText('Per-model token usage')
+    expect(perModelRegion).toHaveTextContent(/150,000 tok used/i)
+    expect(perModelRegion).toHaveTextContent(/75\.0% of 200\.0K limit/i)
+
+    fireEvent.click(screen.getByRole('button', { name: 'openrouter' }))
+    expect(screen.getByLabelText('Per-model token usage')).toHaveTextContent(/0 tok used/i)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Use' }))
+    await waitFor(() => {
+      expect(switchSpy).toHaveBeenCalledWith('openrouter', 'qwen/qwen-2.5-72b-instruct')
+    })
+  })
 })

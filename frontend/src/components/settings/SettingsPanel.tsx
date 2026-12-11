@@ -17,6 +17,7 @@ import {
   resolveAllModelCards,
   resolveProviderOptions,
 } from '../../utils/llmCatalog'
+import { findProviderUsage, formatExactTokens } from '../../utils/tokenUsage'
 
 interface Props {
   isOpen: boolean
@@ -191,6 +192,9 @@ export default function SettingsPanel({ isOpen, onClose }: Props) {
   }
 
   const guardrails = settings?.guardrails ?? null
+  const activeProviderUsage = settings
+    ? findProviderUsage(settings.token_usage, settings.llm_provider)
+    : undefined
   const activeGuardrailInfo = activeGuardrailKey
     ? GUARDRAIL_ITEMS.find((item) => item.key === activeGuardrailKey) ?? null
     : null
@@ -205,7 +209,7 @@ export default function SettingsPanel({ isOpen, onClose }: Props) {
     >
       <div
         data-tour="settings-modal"
-        className="bg-ql-surface border border-ql-border rounded w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden"
+        className="bg-ql-surface border border-ql-border rounded w-full max-w-3xl max-h-[92dvh] flex flex-col overflow-hidden"
         style={{ boxShadow: 'var(--shadow-dialog)' }}
         onClick={(e) => e.stopPropagation()}
       >
@@ -225,13 +229,13 @@ export default function SettingsPanel({ isOpen, onClose }: Props) {
         </div>
 
         {/* Body */}
-        <div className="p-4 space-y-4 text-xs overflow-y-auto">
+        <div className="p-3 sm:p-4 space-y-4 text-xs overflow-y-auto">
           {/* Appearance / Theme Selection (design.md §§8, 9) */}
           <div className="space-y-2">
             <div className="text-[11px] font-semibold uppercase tracking-wider text-ql-text-muted">
               Appearance
             </div>
-            <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Theme selection">
+            <div className="grid grid-cols-3 gap-1.5 sm:gap-2" role="radiogroup" aria-label="Theme selection">
               {THEME_OPTIONS.map((opt) => {
                 const selected = themeMode === opt.mode
                 return (
@@ -242,7 +246,7 @@ export default function SettingsPanel({ isOpen, onClose }: Props) {
                     aria-checked={selected}
                     onClick={() => setThemeMode(opt.mode)}
                     title={opt.description}
-                    className={`px-3 py-2 rounded border text-left transition-colors ${
+                    className={`px-2 sm:px-3 py-2 rounded border text-left text-[11px] sm:text-xs transition-colors ${
                       selected
                         ? 'border-ql-accent bg-ql-accent/10 text-ql-accent font-semibold'
                         : 'border-ql-border bg-ql-bg text-ql-text hover:border-ql-border-2'
@@ -413,6 +417,16 @@ export default function SettingsPanel({ isOpen, onClose }: Props) {
                       {settings.max_requests_per_user_per_hour}/hr · {settings.max_requests_per_day_global}/day
                     </span>
                   </div>
+                  {activeProviderUsage && (
+                    <div className="flex justify-between gap-2">
+                      <span className="text-ql-text-muted">Daily Tokens ({activeProviderUsage.provider})</span>
+                      <span className="text-ql-text">
+                        {activeProviderUsage.token_limit !== null
+                          ? `${formatExactTokens(activeProviderUsage.tokens_used)} / ${formatExactTokens(activeProviderUsage.token_limit)} (${formatExactTokens(activeProviderUsage.remaining_tokens ?? 0)} left)`
+                          : `${formatExactTokens(activeProviderUsage.tokens_used)} used · Local unlimited`}
+                      </span>
+                    </div>
+                  )}
                   <div className="flex justify-between">
                     <span className="text-ql-text-muted">Auto-Simulate</span>
                     <span className="text-ql-text">

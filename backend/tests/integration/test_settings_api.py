@@ -193,3 +193,21 @@ def test_put_settings_llm_validation_rejects_bad_inputs(monkeypatch):
     )
     assert res_bad_model.status_code == 422
     assert res_bad_model.json()["detail"]["error"] == "INVALID_LLM_MODEL"
+
+
+def test_settings_and_usage_endpoint_report_token_quotas():
+    res = client.get("/api/v1/settings")
+    assert res.status_code == 200
+    usage = res.json().get("token_usage")
+    assert usage is not None
+    assert usage["window"] == "utc_daily"
+    assert len(usage["providers"]) == 4
+
+    usage_res = client.get("/api/v1/settings/llm/usage")
+    assert usage_res.status_code == 200
+    udata = usage_res.json()
+    providers = {p["provider"]: p for p in udata["providers"]}
+    assert set(providers.keys()) == {"groq", "openrouter", "watsonx", "ollama"}
+    assert providers["groq"]["token_limit"] == settings.agent_global_daily_token_budget
+    assert providers["ollama"]["token_limit"] is None
+    assert len(providers["groq"]["models"]) >= 5

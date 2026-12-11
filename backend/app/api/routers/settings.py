@@ -23,6 +23,7 @@ from app.api.dependencies import (
     resolve_effective_llm_for_session,
 )
 from app.config import settings
+from app.core.agent.gateway import build_token_usage_summary
 from app.core.agent.guardrails import build_guardrail_posture
 from app.core.agent.providers import SUPPORTED_PROVIDERS, ProviderFactory
 from app.db import repositories as repo
@@ -74,6 +75,42 @@ class GuardrailPostureResponse(BaseModel):
     max_circuit_step: int = 200
 
 
+class ModelTokenUsageResponse(BaseModel):
+    id: str
+    label: str
+    tokens_used: int = 0
+    requests_used: int = 0
+    provider_token_limit: Optional[int] = None
+    share_of_provider_pct: float = 0.0
+
+
+class ProviderTokenUsageResponse(BaseModel):
+    provider: str
+    label: str
+    configured: bool
+    tokens_used: int = 0
+    token_limit: Optional[int] = None
+    remaining_tokens: Optional[int] = None
+    utilization_pct: float = 0.0
+    requests_used: int = 0
+    request_limit: int = 200
+    is_exhausted: bool = False
+    quota_scope: str = "provider_daily_utc"
+    models: list[ModelTokenUsageResponse] = Field(default_factory=list)
+
+
+class UserHourlyUsageResponse(BaseModel):
+    requests_used: int = 0
+    request_limit: int = 30
+
+
+class TokenUsageSummaryResponse(BaseModel):
+    window: str = "utc_daily"
+    resets_at: str
+    user_hourly: UserHourlyUsageResponse
+    providers: list[ProviderTokenUsageResponse] = Field(default_factory=list)
+
+
 class PublicSettingsResponse(BaseModel):
     llm_provider: str
     llm_model: str
@@ -85,6 +122,7 @@ class PublicSettingsResponse(BaseModel):
     configured_providers: list[str]
     available_llms: list[LLMProviderOption] = Field(default_factory=list)
     guardrails: Optional[GuardrailPostureResponse] = None
+    token_usage: Optional[TokenUsageSummaryResponse] = None
     max_requests_per_user_per_hour: int
     max_requests_per_day_global: int
     max_circuit_qubits: int
@@ -158,6 +196,7 @@ def _ensure_active_session(
 
 def _build_public_settings(db: Session, session_id: Optional[str]) -> PublicSettingsResponse:
     active_provider, active_model = resolve_effective_llm_for_session(db, session_id, settings)
+    usage = build_token_usage_summary(db, session_id=session_id, app_settings=settings)
     return PublicSettingsResponse(
         llm_provider=active_provider,
         llm_model=active_model,
@@ -169,6 +208,7 @@ def _build_public_settings(db: Session, session_id: Optional[str]) -> PublicSett
         configured_providers=ProviderFactory.configured_providers(settings),
         available_llms=[LLMProviderOption(**item) for item in ProviderFactory.provider_catalog(settings)],
         guardrails=GuardrailPostureResponse(**build_guardrail_posture(settings)),
+        token_usage=TokenUsageSummaryResponse(**usage),
         max_requests_per_user_per_hour=settings.agent_max_requests_per_user_per_hour,
         max_requests_per_day_global=settings.agent_max_requests_per_day_global,
         max_circuit_qubits=settings.max_circuit_qubits,
@@ -317,6 +357,17 @@ def check_llm_connectivity(
         app_settings=settings,
     )
     return LLMHealthCheckResponse(**result)
+
+
+@router.get("/llm/usage", response_model=TokenUsageSummaryResponse)
+def get_llm_token_usage(
+    request: Request,
+    db: Session = Depends(get_db),
+) -> TokenUsageSummaryResponse:
+    """Return daily per-provider and per-model token exhaustion stats."""
+    sid = extract_presented_session_id(request)
+    usage = build_token_usage_summary(db, session_id=sid, app_settings=settings)
+    return TokenUsageSummaryResponse(**usage)
 
 
 @router.put("/simulation", response_model=PublicSettingsResponse)

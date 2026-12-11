@@ -12,6 +12,7 @@ import type {
   ClearHistoryResponse,
   LLMHealthCheck,
   PublicSettings,
+  TokenUsageSummary,
 } from '../types/agent'
 import { apiUrl } from './base'
 
@@ -192,6 +193,12 @@ export async function getPublicSettings(): Promise<PublicSettings> {
   const res = await fetch(`${BASE}/settings`, { credentials: 'include' })
   if (!res.ok) return parseError(res)
   return res.json() as Promise<PublicSettings>
+}
+
+export async function getLLMTokenUsage(): Promise<TokenUsageSummary> {
+  const res = await fetch(`${BASE}/settings/llm/usage`, { credentials: 'include' })
+  if (!res.ok) return parseError(res)
+  return res.json() as Promise<TokenUsageSummary>
 }
 
 export async function checkLLMHealth(

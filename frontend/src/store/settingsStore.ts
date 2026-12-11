@@ -15,6 +15,7 @@ interface SettingsState {
   error: string | null
 
   fetchSettings: () => Promise<void>
+  refreshSettings: () => Promise<void>
   updateLLM: (provider: string, model?: string) => Promise<void>
   resetLLM: () => Promise<void>
   runHealthCheck: (provider?: string, model?: string) => Promise<void>
@@ -38,6 +39,15 @@ export const useSettingsStore = create<SettingsState>((set) => ({
         isLoadingSettings: false,
         error: err instanceof Error ? err.message : 'Failed to load settings',
       })
+    }
+  },
+
+  refreshSettings: async () => {
+    try {
+      const settings = await agentApi.getPublicSettings()
+      set({ settings })
+    } catch {
+      // Background usage refresh should never disrupt active chat UI
     }
   },
 

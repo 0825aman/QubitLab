@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session
 
 from app.config import Settings, settings
 from app.core.agent.providers import (
+    PROVIDER_CATALOG,
     ProviderConfigurationError,
     ProviderFactory,
     redact_secrets,
@@ -350,3 +351,127 @@ class LLMGateway:
         if last_error is not None:
             raise GatewayUnavailableError("unavailable", GRACEFUL_UNAVAILABLE_MESSAGE, detail=detail)
         raise GatewayUnavailableError("unavailable", GRACEFUL_UNAVAILABLE_MESSAGE)
+
+
+def build_token_usage_summary(
+    db: Session,
+    *,
+    session_id: Optional[str] = None,
+    app_settings: Optional[Settings] = None,
+) -> dict[str, Any]:
+    """
+    Build per-provider and per-model token & request exhaustion stats for the current UTC day.
+    Cloud providers share a configured daily token budget (`agent_global_daily_token_budget`)
+    per provider; local Ollama has no external token limit (`token_limit = None`).
+    """
+    cfg = app_settings or settings
+    now = _utcnow()
+    utc_day_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    resets_at = (utc_day_start + timedelta(days=1)).isoformat() + "Z"
+    one_hour_ago = now - timedelta(hours=1)
+
+    usage_rows = repo.get_daily_usage_by_provider_and_model(db, utc_day_start)
+    by_provider: dict[str, dict[str, tuple[int, int]]] = {}
+    for prov, model_id, reqs, toks in usage_rows:
+        by_provider.setdefault(prov, {})[model_id] = (reqs, toks)
+
+    user_hourly_used = (
+        repo.count_user_requests_since(db, session_id, one_hour_ago) if session_id else 0
+    )
+
+    provider_entries: list[dict[str, Any]] = []
+    for entry in PROVIDER_CATALOG:
+        provider = str(entry["provider"]).lower().strip()
+        is_cloud = provider != "ollama"
+        token_limit: Optional[int] = int(cfg.agent_global_daily_token_budget) if is_cloud else None
+        request_limit = int(cfg.agent_max_requests_per_day_global)
+
+        configured = ProviderFactory.is_provider_configured(provider, cfg)
+        if (
+            provider == "ollama"
+            and cfg.is_production
+            and ProviderFactory._is_localhost_url(cfg.ollama_base_url)
+        ):
+            configured = False
+
+        model_usage_map = by_provider.get(provider, {})
+        provider_requests_used = sum(reqs for reqs, _ in model_usage_map.values())
+        provider_tokens_used = sum(toks for _, toks in model_usage_map.values())
+
+        if token_limit is not None:
+            remaining_tokens: Optional[int] = max(0, token_limit - provider_tokens_used)
+            utilization_pct = (
+                min(100.0, round((provider_tokens_used / token_limit) * 100.0, 1))
+                if token_limit > 0
+                else 100.0
+            )
+            token_exhausted = provider_tokens_used >= token_limit
+        else:
+            remaining_tokens = None
+            utilization_pct = 0.0
+            token_exhausted = False
+
+        is_exhausted = token_exhausted or (provider_requests_used >= request_limit)
+
+        models_out: list[dict[str, Any]] = []
+        seen_model_ids: set[str] = set()
+        for m in entry.get("models", []):
+            mid = str(m["id"])
+            seen_model_ids.add(mid)
+            m_reqs, m_toks = model_usage_map.get(mid, (0, 0))
+            share_pct = (
+                min(100.0, round((m_toks / token_limit) * 100.0, 1))
+                if (token_limit is not None and token_limit > 0)
+                else 0.0
+            )
+            models_out.append({
+                "id": mid,
+                "label": str(m["label"]),
+                "tokens_used": m_toks,
+                "requests_used": m_reqs,
+                "provider_token_limit": token_limit,
+                "share_of_provider_pct": share_pct,
+            })
+
+        # Include any custom model ID invoked today that isn't in the static catalog
+        for extra_mid, (m_reqs, m_toks) in sorted(model_usage_map.items()):
+            if extra_mid in seen_model_ids:
+                continue
+            share_pct = (
+                min(100.0, round((m_toks / token_limit) * 100.0, 1))
+                if (token_limit is not None and token_limit > 0)
+                else 0.0
+            )
+            models_out.append({
+                "id": extra_mid,
+                "label": extra_mid,
+                "tokens_used": m_toks,
+                "requests_used": m_reqs,
+                "provider_token_limit": token_limit,
+                "share_of_provider_pct": share_pct,
+            })
+
+        provider_entries.append({
+            "provider": provider,
+            "label": str(entry["label"]),
+            "configured": configured,
+            "tokens_used": provider_tokens_used,
+            "token_limit": token_limit,
+            "remaining_tokens": remaining_tokens,
+            "utilization_pct": utilization_pct,
+            "requests_used": provider_requests_used,
+            "request_limit": request_limit,
+            "is_exhausted": is_exhausted,
+            "quota_scope": "provider_daily_utc" if is_cloud else "local_unlimited_tokens",
+            "models": models_out,
+        })
+
+    return {
+        "window": "utc_daily",
+        "resets_at": resets_at,
+        "user_hourly": {
+            "requests_used": int(user_hourly_used),
+            "request_limit": int(cfg.agent_max_requests_per_user_per_hour),
+        },
+        "providers": provider_entries,
+    }

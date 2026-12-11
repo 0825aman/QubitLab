@@ -233,6 +233,42 @@ export interface GuardrailPosture {
   max_circuit_step: number
 }
 
+export interface ModelTokenUsage {
+  id: string
+  label: string
+  tokens_used: number
+  requests_used: number
+  provider_token_limit: number | null
+  share_of_provider_pct: number
+}
+
+export interface ProviderTokenUsage {
+  provider: string
+  label: string
+  configured: boolean
+  tokens_used: number
+  token_limit: number | null
+  remaining_tokens: number | null
+  utilization_pct: number
+  requests_used: number
+  request_limit: number
+  is_exhausted: boolean
+  quota_scope: string
+  models: ModelTokenUsage[]
+}
+
+export interface UserHourlyUsage {
+  requests_used: number
+  request_limit: number
+}
+
+export interface TokenUsageSummary {
+  window: string
+  resets_at: string
+  user_hourly: UserHourlyUsage
+  providers: ProviderTokenUsage[]
+}
+
 export interface PublicSettings {
   llm_provider: string
   llm_model: string
@@ -244,6 +280,7 @@ export interface PublicSettings {
   configured_providers: string[]
   available_llms?: LLMProviderOption[]
   guardrails?: GuardrailPosture
+  token_usage?: TokenUsageSummary | null
   max_requests_per_user_per_hour: number
   max_requests_per_day_global: number
 }
