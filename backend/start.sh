@@ -1,8 +1,9 @@
 #!/bin/sh
 set -eu
 
-# Ensure persistent SQLite directory exists when DATABASE_URL targets /var/data or ./data
-mkdir -p /app/backend/data /app/backend/data/backups
+# Ensure persistent SQLite directories exist in both /app/backend (single-container)
+# and /app (compose split-container) as well as Render Persistent Disk /var/data.
+mkdir -p ./data ./data/backups
 if [ -d /var/data ]; then
   mkdir -p /var/data/backups
 fi

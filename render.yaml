@@ -24,6 +24,8 @@ services:
     envVars:
       - key: ENVIRONMENT
         value: production
+      - key: ENABLE_API_DOCS
+        value: "false"
       - key: COOKIE_SECURE
         value: "true"
       - key: LOG_LEVEL
@@ -32,6 +34,8 @@ services:
         value: "true"
       - key: FRONTEND_DIST_DIR
         value: /app/frontend/dist
+      - key: AUTH_SECRET
+        generateValue: true
       # For Starter persistent disk, change to sqlite:////var/data/qubitlab.db
       - key: DATABASE_URL
         value: sqlite:///./data/qubitlab.db
@@ -44,6 +48,30 @@ services:
       # Replace with your Render public URL once provisioned
       - key: CORS_ORIGINS
         value: https://qubitlab.onrender.com
+      - key: APP_BASE_URL
+        value: https://qubitlab.onrender.com
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_REDIRECT_URI
+        sync: false
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USERNAME
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: SMTP_FROM_EMAIL
+        sync: false
+      - key: SMTP_FROM_NAME
+        value: QubitLab
+      - key: SMTP_USE_TLS
+        value: "true"
+      - key: SMTP_USE_SSL
+        value: "false"
       - key: LLM_PROVIDER
         value: groq
       - key: LLM_MODEL
@@ -60,6 +88,22 @@ services:
         sync: false
       - key: AGENT_ENABLED
         value: "true"
+      - key: AGENT_GUARDRAILS_ENABLED
+        value: "true"
+      - key: AGENT_BLOCK_PROMPT_INJECTION
+        value: "true"
+      - key: AGENT_MAX_OUTPUT_TOKENS
+        value: "2048"
+      - key: AGENT_MAX_STAGED_OPS_PER_TURN
+        value: "25"
+      - key: AGENT_MAX_CIRCUIT_STEP
+        value: "200"
+      - key: AGENT_MAX_REQUESTS_PER_USER_PER_HOUR
+        value: "30"
+      - key: AGENT_MAX_REQUESTS_PER_DAY_GLOBAL
+        value: "200"
+      - key: AGENT_GLOBAL_DAILY_TOKEN_BUDGET
+        value: "200000"
       - key: MAX_CIRCUIT_QUBITS
         value: "12"
       - key: MAX_CIRCUIT_GATES

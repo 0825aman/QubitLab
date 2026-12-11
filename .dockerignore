@@ -1,14 +1,24 @@
 .git
+.github
 .gitignore
+.vscode
 .venv
 venv
+.env
+.env.*
+!.env.example
 backend/.venv
 backend/.env
 backend/.env.*
+!backend/.env.example
+client_secret*.json
+*.pem
+*.key
+index 1.html
 *.db
 *.db-*
 *.sqlite*
-data/backups
+data/
 backend/data/*.db
 backend/data/*.db-*
 backend/data/backups

@@ -149,6 +149,8 @@ if settings.frontend_dist_dir:
 
         @app.get("/{full_path:path}", include_in_schema=False)
         def serve_spa(full_path: str):
+            if full_path == "api" or full_path.startswith("api/"):
+                return JSONResponse(status_code=404, content={"error": "NOT_FOUND"})
             target = _dist_path / full_path
             if full_path and target.is_file() and _dist_path.resolve() in target.resolve().parents:
                 return FileResponse(target)

@@ -25,10 +25,10 @@ This guide covers public cloud deployment on **Render** (zero-cost evaluation ti
 
 1. Push the repository to GitHub (confirm `git status` shows no `.env` or `.db` files tracked; `.gitignore` and `.dockerignore` exclude them).
 2. In Render Dashboard, select **New -> Blueprint** and connect your repository containing [`render.yaml`](render.yaml).
-3. Configure secret environment variables in Render (**Environment** tab, marked `sync: false` in `render.yaml`):
+3. Configure secret environment variables in Render (**Environment** tab, marked `sync: false` in `render.yaml`, while `AUTH_SECRET` uses `generateValue: true` automatically):
    - `GROQ_API_KEY`: server-side Groq API key for the default `qwen/qwen3.8-27b` assistant.
-   - *(Optional)* `WATSONX_API_KEY`, `WATSONX_PROJECT_ID`, `OPENROUTER_API_KEY`.
-   - Update `CORS_ORIGINS` to your provisioned public Render URL (for example, `https://your-service.onrender.com`). Wildcard `*` is automatically stripped when `ENVIRONMENT=production`.
+   - *(Optional)* `WATSONX_API_KEY`, `WATSONX_PROJECT_ID`, `OPENROUTER_API_KEY`, Google OAuth (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`), and SMTP credentials (`SMTP_HOST`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM_EMAIL`).
+   - Update `CORS_ORIGINS` and `APP_BASE_URL` to your provisioned public Render URL (for example, `https://your-service.onrender.com`). Wildcard `*` is automatically stripped when `ENVIRONMENT=production`.
 4. *(Optional for Starter Durable Storage)* Upgrade `plan: free` to `plan: starter` in `render.yaml`, uncomment the `disk:` block mounted at `/var/data`, and set:
    ```env
    DATABASE_URL=sqlite:////var/data/qubitlab.db
@@ -76,7 +76,7 @@ Fresh deployments run Alembic migrations automatically via `backend/start.sh`:
 cd backend
 python -m alembic upgrade head
 ```
-- **Single linear migration chain:** `<base> -> 0001 -> 0002_phase3_simulation -> 0003_phase4_agent -> 0004_phase5_agentic -> 0005_phase6_production`.
+- **Single linear migration chain:** `<base> -> 0001 -> 0002_phase3_simulation -> 0003_phase4_agent -> 0004_phase5_agentic -> 0005_phase6_production -> 0006_session_llm_preferences -> 0007_auth_users_and_projects -> 0008_user_onboarding`.
 - **Legacy local SQLite DB note:** If migrating an older pre-existing local development `backend/data/qubitlab.db` that was created via SQLAlchemy `create_tables()` without an `alembic_version` row, stamp the baseline schema first before upgrading:
   ```bash
   python -m alembic stamp head
