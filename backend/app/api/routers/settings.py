@@ -23,6 +23,7 @@ from app.api.dependencies import (
     resolve_effective_llm_for_session,
 )
 from app.config import settings
+from app.core.agent.guardrails import build_guardrail_posture
 from app.core.agent.providers import SUPPORTED_PROVIDERS, ProviderFactory
 from app.db import repositories as repo
 from app.db.database import get_db
@@ -57,6 +58,22 @@ class LLMProviderOption(BaseModel):
     quantum_profile: Optional[QuantumModelCardProfile] = None
 
 
+class GuardrailPostureResponse(BaseModel):
+    enabled: bool = True
+    prompt_injection_blocking: bool = True
+    cross_circuit_isolation: bool = True
+    human_in_the_loop_required: bool = True
+    secret_dlp_redaction: bool = True
+    quantum_grounding_checks: bool = True
+    markdown_xss_sanitization: bool = True
+    max_output_tokens: int = 2048
+    max_tool_calls_per_turn: int = 5
+    max_staged_ops_per_turn: int = 25
+    max_circuit_qubits: int = 12
+    max_circuit_gates: int = 500
+    max_circuit_step: int = 200
+
+
 class PublicSettingsResponse(BaseModel):
     llm_provider: str
     llm_model: str
@@ -67,6 +84,7 @@ class PublicSettingsResponse(BaseModel):
     simulation_debounce_ms: int
     configured_providers: list[str]
     available_llms: list[LLMProviderOption] = Field(default_factory=list)
+    guardrails: Optional[GuardrailPostureResponse] = None
     max_requests_per_user_per_hour: int
     max_requests_per_day_global: int
     max_circuit_qubits: int
@@ -150,6 +168,7 @@ def _build_public_settings(db: Session, session_id: Optional[str]) -> PublicSett
         simulation_debounce_ms=settings.simulation_debounce_ms,
         configured_providers=ProviderFactory.configured_providers(settings),
         available_llms=[LLMProviderOption(**item) for item in ProviderFactory.provider_catalog(settings)],
+        guardrails=GuardrailPostureResponse(**build_guardrail_posture(settings)),
         max_requests_per_user_per_hour=settings.agent_max_requests_per_user_per_hour,
         max_requests_per_day_global=settings.agent_max_requests_per_day_global,
         max_circuit_qubits=settings.max_circuit_qubits,

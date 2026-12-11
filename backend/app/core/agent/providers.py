@@ -130,43 +130,11 @@ PROVIDER_CATALOG: tuple[dict[str, Any], ...] = (
     },
 )
 
-_SECRET_PATTERNS = (
-    re.compile(r"gsk_[A-Za-z0-9_-]{8,}"),
-    re.compile(r"sk-(?:or-)?[A-Za-z0-9_-]{8,}"),
-    re.compile(r"AIza[A-Za-z0-9_-]{12,}"),
-    re.compile(r"(?i)(bearer\s+)[A-Za-z0-9._-]{8,}"),
-    re.compile(r"(?i)((?:api[_-]?key|apikey|token|secret)\s*[:=]\s*['\"]?)[A-Za-z0-9._-]{6,}"),
-)
-
-
-class ProviderConfigurationError(Exception):
-    """Raised when the requested LLM provider is misconfigured or unsupported."""
-
-
-class ProviderUnavailableError(Exception):
-    """Raised when an LLM provider cannot be reached or fails at runtime."""
-
-
 def redact_secrets(text: str, app_settings: Optional[Settings] = None) -> str:
-    """Scrub API keys and secret patterns from strings before logging or returning errors."""
-    if not text:
-        return ""
-    sanitized = text
-    cfg = app_settings or settings
-    for secret in (
-        cfg.groq_api_key,
-        cfg.watsonx_api_key,
-        cfg.openrouter_api_key,
-        cfg.openai_api_key,
-        cfg.gemini_api_key,
-    ):
-        if secret and len(secret) >= 4:
-            sanitized = sanitized.replace(secret, "[REDACTED]")
-    for pattern in _SECRET_PATTERNS:
-        if pattern.groups >= 1:
-            sanitized = pattern.sub(r"\1[REDACTED]", sanitized)
-        else:
-            sanitized = pattern.sub("[REDACTED]", sanitized)
+    """Scrub API keys, internal secrets, JWTs, private keys, and credentials before logging or returning."""
+    from app.core.agent.guardrails import redact_sensitive_data
+
+    sanitized, _ = redact_sensitive_data(text, app_settings or settings)
     return sanitized
 
 
@@ -250,6 +218,7 @@ class ProviderFactory:
                 model=active_model,
                 api_key=cfg.groq_api_key.strip(),
                 temperature=0.0,
+                max_tokens=cfg.agent_max_output_tokens,
                 max_retries=0,
                 request_timeout=cfg.llm_request_timeout_seconds,
             )
@@ -264,7 +233,8 @@ class ProviderFactory:
                 url=cfg.watsonx_url.strip(),
                 api_key=cfg.watsonx_api_key.strip(),
                 project_id=cfg.watsonx_project_id.strip(),
-                params={"temperature": 0.0},
+                max_tokens=cfg.agent_max_output_tokens,
+                params={"temperature": 0.0, "max_tokens": cfg.agent_max_output_tokens},
             )
 
         if active_provider == "openrouter":
@@ -277,6 +247,7 @@ class ProviderFactory:
                 base_url="https://openrouter.ai/api/v1",
                 api_key=cfg.openrouter_api_key.strip(),
                 temperature=0.0,
+                max_tokens=cfg.agent_max_output_tokens,
                 max_retries=0,
                 request_timeout=cfg.llm_request_timeout_seconds,
             )
@@ -286,6 +257,7 @@ class ProviderFactory:
                 model=active_model,
                 base_url=cfg.ollama_base_url.strip(),
                 temperature=0.0,
+                num_predict=cfg.agent_max_output_tokens,
                 client_kwargs={"timeout": cfg.llm_request_timeout_seconds},
             )
 

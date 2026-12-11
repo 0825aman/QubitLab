@@ -15,6 +15,7 @@ from typing import Optional
 
 from sqlalchemy.orm import Session
 
+from app.core.agent.guardrails import sanitize_untrusted_context_field
 from app.core.circuit.models import Circuit, Gate, GateType
 from app.core.circuit.validator import CircuitValidator
 from app.core.simulation.results import SimulationResult
@@ -87,7 +88,10 @@ class ContextAssembler:
 
         circuit = Circuit.model_validate(circuit_model.circuit_json)
         qubits_sorted = sorted(circuit.qubits, key=lambda q: q.index)
-        qubit_labels = [q.label for q in qubits_sorted]
+        qubit_labels = [
+            sanitize_untrusted_context_field(q.label, max_len=32) or q.id
+            for q in qubits_sorted
+        ]
 
         gates_sorted = sorted(circuit.gates, key=lambda g: (g.step, g.id))
         gate_count = len(gates_sorted)
@@ -163,7 +167,7 @@ class ContextAssembler:
         return AgentCircuitContext(
             circuit_id=circuit.circuit_id,
             circuit_version=circuit.version,
-            name=circuit.name,
+            name=sanitize_untrusted_context_field(circuit.name, max_len=80) or "Untitled",
             num_qubits=circuit.num_qubits,
             qubit_labels=qubit_labels,
             gate_summary=gate_summary,
@@ -173,8 +177,8 @@ class ContextAssembler:
             statevector_summary=statevector_summary,
             entanglement_summary=entanglement_summary,
             measurement_summary=measurement_summary,
-            selected_qubit=selected_qubit,
-            selected_gate_id=selected_gate_id,
+            selected_qubit=sanitize_untrusted_context_field(selected_qubit, max_len=64),
+            selected_gate_id=sanitize_untrusted_context_field(selected_gate_id, max_len=64),
             validation_issues=validation_issues,
         )
 

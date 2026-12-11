@@ -35,6 +35,11 @@ class MetricsCollector:
         self._agent_turns_failed = 0
         self._agent_tokens_total = 0
 
+        self._guardrail_checks_total = 0
+        self._guardrail_blocked_total = 0
+        self._guardrail_interventions_total = 0
+        self._guardrail_by_category: dict[str, int] = {}
+
         self._db_errors_total = 0
 
     def reset(self) -> None:
@@ -50,6 +55,10 @@ class MetricsCollector:
             self._agent_turns_total = 0
             self._agent_turns_failed = 0
             self._agent_tokens_total = 0
+            self._guardrail_checks_total = 0
+            self._guardrail_blocked_total = 0
+            self._guardrail_interventions_total = 0
+            self._guardrail_by_category = {}
             self._db_errors_total = 0
 
     def record_http_request(self, status_code: int, duration_ms: float) -> None:
@@ -79,6 +88,18 @@ class MetricsCollector:
             self._agent_tokens_total += max(0, tokens_used)
             if not success:
                 self._agent_turns_failed += 1
+
+    def record_guardrail_event(self, category: str, *, action: str = "checked") -> None:
+        """Record guardrail checks, blocks, and sanitization/grounding interventions."""
+        with self._lock:
+            self._guardrail_checks_total += 1
+            if action == "blocked":
+                self._guardrail_blocked_total += 1
+            elif action != "checked":
+                self._guardrail_interventions_total += 1
+            if category:
+                key = f"{category}:{action}"
+                self._guardrail_by_category[key] = self._guardrail_by_category.get(key, 0) + 1
 
     def record_db_error(self) -> None:
         with self._lock:
@@ -117,6 +138,12 @@ class MetricsCollector:
                     "turns_total": self._agent_turns_total,
                     "failures_total": self._agent_turns_failed,
                     "tokens_total": self._agent_tokens_total,
+                },
+                "guardrails": {
+                    "checks_total": self._guardrail_checks_total,
+                    "blocked_total": self._guardrail_blocked_total,
+                    "interventions_total": self._guardrail_interventions_total,
+                    "by_category": dict(self._guardrail_by_category),
                 },
                 "realtime": {
                     "active_websocket_connections": active_websockets,

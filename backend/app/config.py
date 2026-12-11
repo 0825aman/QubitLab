@@ -99,11 +99,16 @@ class Settings(BaseSettings):
 
     # Agent configuration & rate limiting
     agent_enabled: bool = True
+    agent_guardrails_enabled: bool = True
+    agent_block_prompt_injection: bool = True
     agent_max_requests_per_user_per_hour: int = 30
     agent_max_requests_per_day_global: int = 200
     agent_global_daily_token_budget: int = 200_000
     agent_context_token_budget: int = 2000
+    agent_max_output_tokens: int = 2048
     agent_max_tool_calls: int = 5
+    agent_max_staged_ops_per_turn: int = 25
+    agent_max_circuit_step: int = 200
     agent_recursion_limit: int = 16
     agent_history_window: int = 8
     agent_checkpoint_db_path: str = "./data/qubitlab.db"

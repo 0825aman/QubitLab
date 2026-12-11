@@ -11,6 +11,18 @@ import rehypeKatex from 'rehype-katex'
 import 'katex/dist/katex.min.css'
 
 const CODE_SPLIT_RE = /(```[\s\S]*?```|`[^`\n]+`)/g
+const SAFE_URI_PROTOCOL_RE = /^(?:https?|mailto):/i
+
+/**
+ * Reject javascript:, vbscript:, data:text/html, and unknown schemes inside Markdown links.
+ */
+export function safeMarkdownUrlTransform(url: string): string {
+  const trimmed = (url ?? '').trim()
+  if (!trimmed) return ''
+  if (trimmed.startsWith('#') || trimmed.startsWith('/')) return trimmed
+  if (SAFE_URI_PROTOCOL_RE.test(trimmed)) return trimmed
+  return ''
+}
 
 function extractNodeText(node: ReactNode): string {
   if (typeof node === 'string' || typeof node === 'number') return String(node)
@@ -131,15 +143,26 @@ const MARKDOWN_COMPONENTS: Components = {
     </blockquote>
   ),
   hr: () => <hr className="my-2.5 border-ql-border" />,
-  a: ({ href, children }) => (
-    <a
-      href={href}
-      target="_blank"
-      rel="noreferrer noopener"
-      className="text-ql-accent underline hover:opacity-85"
-    >
-      {children}
-    </a>
+  a: ({ href, children }) => {
+    const safeHref = safeMarkdownUrlTransform(href ?? '')
+    if (!safeHref) {
+      return <span className="text-ql-text-muted line-through">{children}</span>
+    }
+    return (
+      <a
+        href={safeHref}
+        target="_blank"
+        rel="noreferrer noopener"
+        className="text-ql-accent underline hover:opacity-85"
+      >
+        {children}
+      </a>
+    )
+  },
+  img: ({ alt }) => (
+    <span className="inline-block px-1.5 py-0.5 rounded border border-ql-border bg-ql-surface text-[10px] font-mono text-ql-text-muted">
+      [External image blocked{alt ? `: ${alt}` : ''}]
+    </span>
   ),
   table: ({ children }) => (
     <div className="my-2.5 w-full overflow-x-auto rounded border border-ql-border bg-ql-bg">
@@ -186,6 +209,7 @@ export default function MarkdownContent({ content }: { content: string }) {
       <ReactMarkdown
         remarkPlugins={[remarkGfm, remarkMath]}
         rehypePlugins={[[rehypeKatex, { strict: false, throwOnError: false }]]}
+        urlTransform={safeMarkdownUrlTransform}
         components={MARKDOWN_COMPONENTS}
       >
         {normalized}

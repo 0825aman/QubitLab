@@ -99,6 +99,7 @@ export interface ApprovalRequest {
   circuit_id: string
   project_id: string
   operation_type: string
+  risk_level?: 'standard' | 'elevated' | 'destructive'
   summary: string
   base_version: number
   status: 'pending' | 'executing' | 'approved' | 'rejected' | 'invalidated' | 'failed'
@@ -216,6 +217,22 @@ export interface LLMProviderOption {
   quantum_profile?: QuantumModelCardProfile | null
 }
 
+export interface GuardrailPosture {
+  enabled: boolean
+  prompt_injection_blocking: boolean
+  cross_circuit_isolation: boolean
+  human_in_the_loop_required: boolean
+  secret_dlp_redaction: boolean
+  quantum_grounding_checks: boolean
+  markdown_xss_sanitization: boolean
+  max_output_tokens: number
+  max_tool_calls_per_turn: number
+  max_staged_ops_per_turn: number
+  max_circuit_qubits: number
+  max_circuit_gates: number
+  max_circuit_step: number
+}
+
 export interface PublicSettings {
   llm_provider: string
   llm_model: string
@@ -226,6 +243,7 @@ export interface PublicSettings {
   simulation_debounce_ms: number
   configured_providers: string[]
   available_llms?: LLMProviderOption[]
+  guardrails?: GuardrailPosture
   max_requests_per_user_per_hour: number
   max_requests_per_day_global: number
 }

@@ -145,6 +145,12 @@ export default function AgentChat() {
           <span className="text-[10px] text-ql-text-muted/70 hidden sm:inline">
             Approval-guarded assistant
           </span>
+          <span
+            className="text-[10px] font-mono text-ql-green px-1.5 py-0.5 rounded bg-ql-green/10 border border-ql-green/30 hidden md:inline"
+            title="Active AI Guardrails: prompt-injection blocking, secret/DLP redaction, cross-circuit tool isolation, bounded resources, quantum physics grounding, and human approval gate."
+          >
+            Guardrails On
+          </span>
           {lastReasoningSummary && (
             <button
               type="button"

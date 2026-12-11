@@ -346,6 +346,34 @@ export default function SettingsPanel({ isOpen, onClose }: Props) {
                   </div>
                 </div>
 
+                {settings.guardrails && (
+                  <div className="bg-ql-bg border border-ql-border rounded p-3 space-y-2 text-[11px]">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-ql-text">AI / LLM Guardrails</span>
+                      <span
+                        className={`text-[10px] font-mono px-1.5 py-0.5 rounded ${
+                          settings.guardrails.enabled
+                            ? 'bg-ql-green/15 text-ql-green'
+                            : 'bg-ql-red/15 text-ql-red'
+                        }`}
+                      >
+                        {settings.guardrails.enabled ? 'Enforced' : 'Reduced'}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 text-[10px] font-mono text-ql-text-muted">
+                      <span>Prompt Injection Block: {settings.guardrails.prompt_injection_blocking ? 'ON' : 'OFF'}</span>
+                      <span>Secret DLP Redaction: {settings.guardrails.secret_dlp_redaction ? 'ON' : 'OFF'}</span>
+                      <span>Cross-Circuit Isolation: {settings.guardrails.cross_circuit_isolation ? 'ON' : 'OFF'}</span>
+                      <span>Approval Gate: {settings.guardrails.human_in_the_loop_required ? 'ON' : 'OFF'}</span>
+                      <span>Physics Grounding: {settings.guardrails.quantum_grounding_checks ? 'ON' : 'OFF'}</span>
+                      <span>XSS / Markdown Guard: {settings.guardrails.markdown_xss_sanitization ? 'ON' : 'OFF'}</span>
+                    </div>
+                    <div className="text-[10px] font-mono text-ql-text-muted pt-1 border-t border-ql-border/70">
+                      Caps: ≤ {settings.guardrails.max_output_tokens} out tokens · ≤ {settings.guardrails.max_tool_calls_per_turn} tool steps/turn · ≤ {settings.guardrails.max_staged_ops_per_turn} ops/turn · ≤ {settings.guardrails.max_circuit_qubits} qubits · ≤ {settings.guardrails.max_circuit_gates} gates
+                    </div>
+                  </div>
+                )}
+
                 {healthCheck && (
                   <div
                     className={`rounded border p-2.5 space-y-1 text-[11px] ${

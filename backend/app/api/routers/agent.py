@@ -17,6 +17,7 @@ Endpoints:
 from __future__ import annotations
 
 import json
+import threading
 import uuid
 from datetime import datetime
 from typing import Any, Optional
@@ -48,6 +49,11 @@ from app.api.dependencies import (
 from app.api.ws import manager as ws_manager
 from app.config import settings
 from app.core.agent.gateway import GatewayUnavailableError, RateLimitExceededError
+from app.core.agent.guardrails import (
+    PromptGuardrailError,
+    sanitize_untrusted_context_field,
+    validate_staged_circuit_bounds,
+)
 from app.core.agent.graph import (
     _serialize_activity_row,
     _serialize_approval_row,
@@ -55,6 +61,7 @@ from app.core.agent.graph import (
 )
 from app.core.agent.memory import ConversationMemory, make_thread_id
 from app.core.agent.prompts import sanitize_user_message
+from app.core.observability.metrics import metrics
 from app.core.circuit.models import Circuit
 from app.core.circuit.mutations import CircuitMutationService
 from app.core.circuit.validator import CircuitValidator
@@ -65,17 +72,20 @@ from app.db.database import get_db
 
 router = APIRouter(prefix="/agent", tags=["agent"])
 
+_INFLIGHT_TURN_LOCK = threading.Lock()
+_INFLIGHT_TURNS: set[tuple[str, str]] = set()
+
 
 # ── Request / Response Schemas ────────────────────────────────────────────────
 
 class AgentChatRequest(BaseModel):
-    circuit_id: str
-    project_id: Optional[str] = None
+    circuit_id: str = Field(min_length=1, max_length=128)
+    project_id: Optional[str] = Field(default=None, max_length=128)
     circuit_version: Optional[int] = None
     message: str
-    thread_id: Optional[str] = None
-    selected_qubit: Optional[str] = None
-    selected_gate_id: Optional[str] = None
+    thread_id: Optional[str] = Field(default=None, max_length=128)
+    selected_qubit: Optional[str] = Field(default=None, max_length=64)
+    selected_gate_id: Optional[str] = Field(default=None, max_length=64)
 
 
 class ToolCallRecordResponse(BaseModel):
@@ -129,7 +139,7 @@ class ClearHistoryResponse(BaseModel):
 
 
 class ApprovalDecisionRequest(BaseModel):
-    reason: Optional[str] = None
+    reason: Optional[str] = Field(default=None, max_length=500)
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
@@ -212,6 +222,17 @@ async def agent_chat(
     """Send a user message to the Phase 5 LangGraph agent."""
     try:
         clean_message = sanitize_user_message(body.message)
+    except PromptGuardrailError as exc:
+        metrics.record_guardrail_event("input", action="blocked")
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "error": exc.code,
+                "code": exc.code,
+                "rule": exc.rule,
+                "message": exc.message,
+            },
+        ) from exc
     except ValueError as exc:
         raise HTTPException(
             status_code=422,
@@ -251,6 +272,18 @@ async def agent_chat(
         else settings
     )
 
+    turn_key = (session_id, circuit_model.circuit_id)
+    with _INFLIGHT_TURN_LOCK:
+        if turn_key in _INFLIGHT_TURNS:
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "error": "AGENT_TURN_IN_PROGRESS",
+                    "message": "An AI request for this circuit is already running. Please wait for it to finish.",
+                },
+            )
+        _INFLIGHT_TURNS.add(turn_key)
+
     try:
         result = await anyio.to_thread.run_sync(
             lambda: run_agent_turn(
@@ -259,11 +292,21 @@ async def agent_chat(
                 project_id=circuit_model.project_id,
                 user_message=clean_message,
                 session_id=session_id,
-                selected_qubit=body.selected_qubit,
-                selected_gate_id=body.selected_gate_id,
+                selected_qubit=sanitize_untrusted_context_field(body.selected_qubit, max_len=64),
+                selected_gate_id=sanitize_untrusted_context_field(body.selected_gate_id, max_len=64),
                 app_settings=effective_settings,
             )
         )
+    except PromptGuardrailError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "error": exc.code,
+                "code": exc.code,
+                "rule": exc.rule,
+                "message": exc.message,
+            },
+        ) from exc
     except RateLimitExceededError as exc:
         raise HTTPException(
             status_code=429,
@@ -287,6 +330,9 @@ async def agent_chat(
                 "model": active_model,
             },
         ) from exc
+    finally:
+        with _INFLIGHT_TURN_LOCK:
+            _INFLIGHT_TURNS.discard(turn_key)
 
     if result.simulation_triggered:
         latest_sim = repo.get_latest_simulation(db, circuit_model.circuit_id)
@@ -581,6 +627,25 @@ async def approve_action(
 
     current_circuit = Circuit.model_validate(circuit_model.circuit_json)
     proposed_circuit = Circuit.model_validate(approval.proposed_circuit_json)
+    bounds_err = validate_staged_circuit_bounds(
+        proposed_circuit,
+        app_settings=settings,
+        staged_ops_count=len(approval.operations_json or []),
+    )
+    if bounds_err is not None:
+        repo.transition_agent_approval_status(
+            db,
+            approval_id=approval_id,
+            expected_status="executing",
+            new_status="failed",
+            decided_by_session_id=caller_sid,
+            decision_reason=bounds_err,
+        )
+        raise HTTPException(
+            status_code=422,
+            detail={"error": "RESOURCE_LIMIT_EXCEEDED", "message": bounds_err},
+        )
+    safe_reason = sanitize_untrusted_context_field(body.reason, max_len=500) if body and body.reason else None
     svc = CircuitMutationService(db)
     updated_circuit, validation = svc.apply_prevalidated_circuit(
         current=current_circuit,
@@ -643,7 +708,7 @@ async def approve_action(
         expected_status="executing",
         new_status="approved",
         decided_by_session_id=caller_sid,
-        decision_reason=body.reason if body else "Approved by user",
+        decision_reason=safe_reason or "Approved by user",
         applied_version=updated_circuit.version,
         simulation_id=sim_id,
     )

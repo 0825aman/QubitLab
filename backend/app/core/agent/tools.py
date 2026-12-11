@@ -20,7 +20,14 @@ from langchain_core.tools import BaseTool, tool
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from app.config import Settings, settings
 from app.core.agent.context import format_gate_compact
+from app.core.agent.guardrails import (
+    MAX_ROTATION_RAD_ABS,
+    classify_approval_risk,
+    sanitize_untrusted_context_field,
+    validate_staged_circuit_bounds,
+)
 from app.core.circuit.diff import compute_circuit_diff
 from app.core.circuit.models import (
     Circuit,
@@ -403,11 +410,32 @@ def _dumps(data: Any) -> str:
     return json.dumps(data, default=str)
 
 
-def _resolve_circuit_id(circuit_id: str, default_circuit_id: Optional[str]) -> str:
+def _resolve_circuit_id(
+    circuit_id: str,
+    default_circuit_id: Optional[str],
+) -> tuple[Optional[str], Optional[str]]:
     cleaned = (circuit_id or "").strip()
-    if default_circuit_id and cleaned.lower() in ("", "current", "active", "default"):
-        return default_circuit_id
-    return cleaned
+    if default_circuit_id:
+        if cleaned.lower() in ("", "current", "active", "default"):
+            return default_circuit_id, None
+        if cleaned != default_circuit_id:
+            return None, _dumps({
+                "error": "CROSS_CIRCUIT_ACCESS_DENIED",
+                "message": "Tools are strictly scoped to the active circuit and cannot access other circuits.",
+            })
+        return default_circuit_id, None
+    return cleaned, None
+
+
+def _resolve_and_load(
+    db: Session,
+    circuit_id: str,
+    default_circuit_id: Optional[str],
+) -> tuple[Optional[Circuit], Optional[str]]:
+    cid, cid_err = _resolve_circuit_id(circuit_id, default_circuit_id)
+    if cid_err or not cid:
+        return None, cid_err or _dumps({"error": "CIRCUIT_NOT_FOUND", "message": "Missing circuit ID."})
+    return _load_circuit(db, cid)
 
 
 def _load_circuit(db: Session, circuit_id: str) -> tuple[Optional[Circuit], Optional[str]]:
@@ -493,18 +521,19 @@ def create_agent_tools(
     db: Session,
     default_circuit_id: Optional[str] = None,
     proposal_stage: Optional[ProposalStagingContext] = None,
+    app_settings: Optional[Settings] = None,
 ) -> list[BaseTool]:
     """
     Create Phase 4 read-only + Phase 5 proposal-staged write & compare LangGraph
     tools bound to `db`.
     """
     stage = proposal_stage if proposal_stage is not None else ProposalStagingContext()
+    cfg = app_settings or settings
 
     @tool("inspect_circuit", args_schema=InspectCircuitInput)
     def inspect_circuit(circuit_id: str, include_gate_details: bool = True) -> str:
         """Return a structured summary of the current quantum circuit, gates, qubits, and validation status."""
-        cid = _resolve_circuit_id(circuit_id, default_circuit_id)
-        circuit, err = _load_circuit(db, cid)
+        circuit, err = _resolve_and_load(db, circuit_id, default_circuit_id)
         if err or circuit is None:
             return err or _dumps({"error": "CIRCUIT_NOT_FOUND"})
 
@@ -562,8 +591,7 @@ def create_agent_tools(
     @tool("get_circuit_version", args_schema=GetCircuitVersionInput)
     def get_circuit_version(circuit_id: str) -> str:
         """Return only the circuit_id, current version number, and circuit name."""
-        cid = _resolve_circuit_id(circuit_id, default_circuit_id)
-        circuit, err = _load_circuit(db, cid)
+        circuit, err = _resolve_and_load(db, circuit_id, default_circuit_id)
         if err or circuit is None:
             return err or _dumps({"error": "CIRCUIT_NOT_FOUND"})
         return _dumps({
@@ -575,8 +603,7 @@ def create_agent_tools(
     @tool("get_quantum_state", args_schema=GetQuantumStateInput)
     def get_quantum_state(circuit_id: str, max_basis_states: int = 8) -> str:
         """Return the current Qiskit simulation statevector probabilities, entanglement info, and per-qubit summaries."""
-        cid = _resolve_circuit_id(circuit_id, default_circuit_id)
-        circuit, err = _load_circuit(db, cid)
+        circuit, err = _resolve_and_load(db, circuit_id, default_circuit_id)
         if err or circuit is None:
             return err or _dumps({"error": "CIRCUIT_NOT_FOUND"})
 
@@ -624,10 +651,10 @@ def create_agent_tools(
     @tool("inspect_selected_qubit", args_schema=InspectQubitInput)
     def inspect_selected_qubit(circuit_id: str, qubit_id: str) -> str:
         """Return detailed reduced state (Bloch vector, purity, angles, entanglement status) for a specific qubit."""
-        cid = _resolve_circuit_id(circuit_id, default_circuit_id)
-        circuit, err = _load_circuit(db, cid)
+        circuit, err = _resolve_and_load(db, circuit_id, default_circuit_id)
         if err or circuit is None:
             return err or _dumps({"error": "CIRCUIT_NOT_FOUND"})
+        cid = circuit.circuit_id
 
         if not any(q.id == qubit_id for q in circuit.qubits):
             return _dumps({
@@ -664,10 +691,10 @@ def create_agent_tools(
     @tool("inspect_bloch_sphere", args_schema=InspectQubitInput)
     def inspect_bloch_sphere(circuit_id: str, qubit_id: str) -> str:
         """Return Bloch sphere coordinates, polar/azimuthal angles, purity, and physical interpretation for a qubit."""
-        cid = _resolve_circuit_id(circuit_id, default_circuit_id)
-        circuit, err = _load_circuit(db, cid)
+        circuit, err = _resolve_and_load(db, circuit_id, default_circuit_id)
         if err or circuit is None:
             return err or _dumps({"error": "CIRCUIT_NOT_FOUND"})
+        cid = circuit.circuit_id
 
         if not any(q.id == qubit_id for q in circuit.qubits):
             return _dumps({
@@ -704,8 +731,7 @@ def create_agent_tools(
     @tool("get_measurement_probabilities", args_schema=GetMeasurementProbabilitiesInput)
     def get_measurement_probabilities(circuit_id: str) -> str:
         """Return basis-state measurement probabilities computed by the Qiskit statevector simulation."""
-        cid = _resolve_circuit_id(circuit_id, default_circuit_id)
-        circuit, err = _load_circuit(db, cid)
+        circuit, err = _resolve_and_load(db, circuit_id, default_circuit_id)
         if err or circuit is None:
             return err or _dumps({"error": "CIRCUIT_NOT_FOUND"})
 
@@ -763,14 +789,15 @@ def create_agent_tools(
                 except (TypeError, ValueError):
                     pass
         if context:
-            result["context_note"] = context
+            safe_ctx = sanitize_untrusted_context_field(context, max_len=240)
+            if safe_ctx:
+                result["context_note"] = safe_ctx
         return _dumps(result)
 
     @tool("explain_simulation_result", args_schema=ExplainSimulationResultInput)
     def explain_simulation_result(circuit_id: str, focus: Optional[str] = None) -> str:
         """Gather authoritative circuit and simulation facts for explaining the simulation outcome."""
-        cid = _resolve_circuit_id(circuit_id, default_circuit_id)
-        circuit, err = _load_circuit(db, cid)
+        circuit, err = _resolve_and_load(db, circuit_id, default_circuit_id)
         if err or circuit is None:
             return err or _dumps({"error": "CIRCUIT_NOT_FOUND"})
 
@@ -833,8 +860,7 @@ def create_agent_tools(
     @tool("validate_circuit", args_schema=ValidateCircuitInput)
     def validate_circuit(circuit_id: str) -> str:
         """Run structural and quantum validation checks on the circuit and return errors and warnings."""
-        cid = _resolve_circuit_id(circuit_id, default_circuit_id)
-        circuit, err = _load_circuit(db, cid)
+        circuit, err = _resolve_and_load(db, circuit_id, default_circuit_id)
         if err or circuit is None:
             return err or _dumps({"error": "CIRCUIT_NOT_FOUND"})
 
@@ -859,8 +885,7 @@ def create_agent_tools(
                 ),
             })
 
-        cid = _resolve_circuit_id(circuit_id, default_circuit_id)
-        circuit, err = _load_circuit(db, cid)
+        circuit, err = _resolve_and_load(db, circuit_id, default_circuit_id)
         if err or circuit is None:
             return err or _dumps({"error": "CIRCUIT_NOT_FOUND"})
 
@@ -921,7 +946,9 @@ def create_agent_tools(
     @tool("compare_circuits", args_schema=CompareCircuitsInput)
     def compare_circuits(circuit_id: str, from_version: int, to_version: int) -> str:
         """Compare two historical or current versions of a circuit using semantic structural diffing."""
-        cid = _resolve_circuit_id(circuit_id, default_circuit_id)
+        cid, cid_err = _resolve_circuit_id(circuit_id, default_circuit_id)
+        if cid_err or not cid:
+            return cid_err or _dumps({"error": "CIRCUIT_NOT_FOUND"})
         before_snap = repo.get_circuit_snapshot_by_version(db, cid, from_version)
         after_snap = repo.get_circuit_snapshot_by_version(db, cid, to_version)
         if before_snap is None or after_snap is None:
@@ -944,6 +971,16 @@ def create_agent_tools(
         operation_record: dict[str, Any],
         consequence: str,
     ) -> str:
+        bounds_err = validate_staged_circuit_bounds(
+            candidate,
+            app_settings=cfg,
+            staged_ops_count=len(stage.operations) + 1,
+        )
+        if bounds_err is not None:
+            return _dumps({
+                "error": "RESOURCE_LIMIT_EXCEEDED",
+                "message": bounds_err,
+            })
         val = CircuitValidator().validate(candidate)
         val_dump = val.model_dump()
         if not val.is_valid:
@@ -961,6 +998,7 @@ def create_agent_tools(
         return _dumps({
             "status": "staged_for_approval",
             "action": action,
+            "risk_level": classify_approval_risk(stage.operations),
             "base_version": stage.base_circuit.version,
             "staged_operations_count": len(stage.operations),
             "validation": val_dump,
@@ -982,7 +1020,14 @@ def create_agent_tools(
         theta: Optional[float] = None,
     ) -> str:
         """Validate and stage adding a quantum gate for explicit human approval."""
-        cid = _resolve_circuit_id(circuit_id, default_circuit_id)
+        cid, cid_err = _resolve_circuit_id(circuit_id, default_circuit_id)
+        if cid_err or not cid:
+            return cid_err or _dumps({"error": "CIRCUIT_NOT_FOUND"})
+        if theta is not None and (not math.isfinite(theta) or abs(theta) > MAX_ROTATION_RAD_ABS):
+            return _dumps({
+                "error": "INVALID_PARAMETER",
+                "message": f"Rotation angle theta={theta} must be finite and within [-{MAX_ROTATION_RAD_ABS:.1f}, {MAX_ROTATION_RAD_ABS:.1f}] rad.",
+            })
         working, err = stage.ensure_initialized(db, cid)
         if err or working is None:
             return err or _dumps({"error": "CIRCUIT_NOT_FOUND"})
@@ -1030,7 +1075,9 @@ def create_agent_tools(
     @tool("remove_gate", args_schema=ProposeRemoveGateInput)
     def remove_gate(circuit_id: str, gate_id: str) -> str:
         """Validate and stage removing an existing gate for explicit human approval."""
-        cid = _resolve_circuit_id(circuit_id, default_circuit_id)
+        cid, cid_err = _resolve_circuit_id(circuit_id, default_circuit_id)
+        if cid_err or not cid:
+            return cid_err or _dumps({"error": "CIRCUIT_NOT_FOUND"})
         working, err = stage.ensure_initialized(db, cid)
         if err or working is None:
             return err or _dumps({"error": "CIRCUIT_NOT_FOUND"})
@@ -1057,7 +1104,9 @@ def create_agent_tools(
     @tool("replace_gate", args_schema=ProposeReplaceGateInput)
     def replace_gate(circuit_id: str, gate_id: str, new_gate_type: str) -> str:
         """Validate and stage replacing a gate's type for explicit human approval."""
-        cid = _resolve_circuit_id(circuit_id, default_circuit_id)
+        cid, cid_err = _resolve_circuit_id(circuit_id, default_circuit_id)
+        if cid_err or not cid:
+            return cid_err or _dumps({"error": "CIRCUIT_NOT_FOUND"})
         working, err = stage.ensure_initialized(db, cid)
         if err or working is None:
             return err or _dumps({"error": "CIRCUIT_NOT_FOUND"})
@@ -1090,7 +1139,14 @@ def create_agent_tools(
     @tool("update_gate_parameters", args_schema=ProposeUpdateGateParamsInput)
     def update_gate_parameters(circuit_id: str, gate_id: str, theta: float) -> str:
         """Validate and stage updating rotation parameter theta for explicit human approval."""
-        cid = _resolve_circuit_id(circuit_id, default_circuit_id)
+        cid, cid_err = _resolve_circuit_id(circuit_id, default_circuit_id)
+        if cid_err or not cid:
+            return cid_err or _dumps({"error": "CIRCUIT_NOT_FOUND"})
+        if not math.isfinite(theta) or abs(theta) > MAX_ROTATION_RAD_ABS:
+            return _dumps({
+                "error": "INVALID_PARAMETER",
+                "message": f"Rotation angle theta={theta} must be finite and within bounds.",
+            })
         working, err = stage.ensure_initialized(db, cid)
         if err or working is None:
             return err or _dumps({"error": "CIRCUIT_NOT_FOUND"})
@@ -1122,7 +1178,9 @@ def create_agent_tools(
         new_target_qubit_id: str,
     ) -> str:
         """Validate and stage moving an existing gate to a new step/qubit for human approval."""
-        cid = _resolve_circuit_id(circuit_id, default_circuit_id)
+        cid, cid_err = _resolve_circuit_id(circuit_id, default_circuit_id)
+        if cid_err or not cid:
+            return cid_err or _dumps({"error": "CIRCUIT_NOT_FOUND"})
         working, err = stage.ensure_initialized(db, cid)
         if err or working is None:
             return err or _dumps({"error": "CIRCUIT_NOT_FOUND"})
@@ -1154,7 +1212,9 @@ def create_agent_tools(
     @tool("connect_controlled_gate", args_schema=ProposeConnectControlledGateInput)
     def connect_controlled_gate(circuit_id: str, gate_id: str, control_qubit_id: str) -> str:
         """Validate and stage changing a controlled gate's control qubit for human approval."""
-        cid = _resolve_circuit_id(circuit_id, default_circuit_id)
+        cid, cid_err = _resolve_circuit_id(circuit_id, default_circuit_id)
+        if cid_err or not cid:
+            return cid_err or _dumps({"error": "CIRCUIT_NOT_FOUND"})
         working, err = stage.ensure_initialized(db, cid)
         if err or working is None:
             return err or _dumps({"error": "CIRCUIT_NOT_FOUND"})
@@ -1185,7 +1245,9 @@ def create_agent_tools(
         initial_state: str = "|0>",
     ) -> str:
         """Validate and stage adding a new qubit to the circuit for explicit human approval."""
-        cid = _resolve_circuit_id(circuit_id, default_circuit_id)
+        cid, cid_err = _resolve_circuit_id(circuit_id, default_circuit_id)
+        if cid_err or not cid:
+            return cid_err or _dumps({"error": "CIRCUIT_NOT_FOUND"})
         working, err = stage.ensure_initialized(db, cid)
         if err or working is None:
             return err or _dumps({"error": "CIRCUIT_NOT_FOUND"})
@@ -1198,10 +1260,11 @@ def create_agent_tools(
         while f"q{n}" in existing_ids:
             n += 1
         new_qid = f"q{n}"
+        safe_label = sanitize_untrusted_context_field(label, max_len=32) if label else new_qid
         new_q = Qubit(
             id=new_qid,
             index=next_idx,
-            label=label or new_qid,
+            label=safe_label or new_qid,
             initial_state=init_enum,
         )
         candidate.qubits.append(new_q)
@@ -1221,7 +1284,9 @@ def create_agent_tools(
     @tool("remove_qubit", args_schema=ProposeRemoveQubitInput)
     def remove_qubit(circuit_id: str, qubit_id: str) -> str:
         """Validate and stage removing an unused qubit for explicit human approval."""
-        cid = _resolve_circuit_id(circuit_id, default_circuit_id)
+        cid, cid_err = _resolve_circuit_id(circuit_id, default_circuit_id)
+        if cid_err or not cid:
+            return cid_err or _dumps({"error": "CIRCUIT_NOT_FOUND"})
         working, err = stage.ensure_initialized(db, cid)
         if err or working is None:
             return err or _dumps({"error": "CIRCUIT_NOT_FOUND"})
@@ -1249,7 +1314,9 @@ def create_agent_tools(
     @tool("clear_circuit", args_schema=ProposeClearCircuitInput)
     def clear_circuit(circuit_id: str) -> str:
         """Validate and stage clearing all gates from the circuit for explicit human approval."""
-        cid = _resolve_circuit_id(circuit_id, default_circuit_id)
+        cid, cid_err = _resolve_circuit_id(circuit_id, default_circuit_id)
+        if cid_err or not cid:
+            return cid_err or _dumps({"error": "CIRCUIT_NOT_FOUND"})
         working, err = stage.ensure_initialized(db, cid)
         if err or working is None:
             return err or _dumps({"error": "CIRCUIT_NOT_FOUND"})

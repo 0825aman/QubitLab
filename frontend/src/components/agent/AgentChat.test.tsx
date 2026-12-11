@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import AgentChat from './AgentChat'
+import ApprovalCard from './ApprovalCard'
+import MarkdownContent from './MarkdownContent'
 import MessageBubble from './MessageBubble'
 import ToolCallCard from './ToolCallCard'
 import SettingsPanel from '../settings/SettingsPanel'
@@ -265,5 +267,70 @@ describe('Phase 4 AgentChat & SettingsPanel', () => {
     await waitFor(() => {
       expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     })
+  })
+
+  it('neutralizes unsafe Markdown links/images, warns on destructive approvals, and shows Guardrails badge', () => {
+    const { container } = render(
+      <MarkdownContent content={'[bad](javascript:alert(1)) ![px](https://evil.com/px.png)'} />,
+    )
+    expect(container.querySelector('a')).toBeNull()
+    expect(container.querySelector('img')).toBeNull()
+    expect(screen.getByText(/External image blocked: px/i)).toBeInTheDocument()
+
+    render(
+      <ApprovalCard
+        approval={{
+          approval_id: 'ap-destr',
+          execution_id: 'ex-1',
+          circuit_id: 'c-123',
+          project_id: 'p-1',
+          operation_type: 'clear_circuit',
+          risk_level: 'destructive',
+          summary: 'Clear all gates',
+          base_version: 3,
+          status: 'pending',
+          is_stale: false,
+          operations: [{ action: 'clear_circuit' }],
+          proposed_circuit: MOCK_CIRCUIT,
+          diff: {
+            from_version: 3,
+            to_version: 4,
+            summary: 'Removed 2 gates',
+            name_changed: null,
+            qubit_changes: { added: [], removed: [], reconfigured: [] },
+            added_gates: [],
+            removed_gates: [],
+            modified_gates: [],
+            stats: {
+              total_changes: 2,
+              added_count: 0,
+              removed_count: 2,
+              modified_count: 0,
+              qubit_change_count: 0,
+              gate_count_before: 2,
+              gate_count_after: 0,
+              qubit_count_before: 2,
+              qubit_count_after: 2,
+            },
+          },
+          validation: { is_valid: true, errors: [], warnings: [] },
+          consequences: ['Removes all gates.'],
+          created_at: '2026-12-12T00:00:00Z',
+        }}
+        currentCircuitVersion={3}
+        onApprove={() => {}}
+        onReject={() => {}}
+      />,
+    )
+    expect(screen.getByText('Destructive')).toBeInTheDocument()
+    expect(screen.getByText(/High-impact destructive operation/i)).toBeInTheDocument()
+
+    vi.spyOn(agentApi, 'getAgentHistory').mockResolvedValue({
+      circuit_id: 'c-123',
+      thread_id: 'circuit_c-123',
+      messages: [],
+    })
+    render(<AgentChat />)
+    expect(screen.getByText('Guardrails On')).toBeInTheDocument()
   })
 })

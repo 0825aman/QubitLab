@@ -38,6 +38,13 @@ from app.config import Settings, settings
 from app.core.observability.metrics import metrics
 from app.core.agent.context import ContextAssembler
 from app.core.agent.gateway import GatewayInvocationResult, LLMGateway, redact_secrets
+from app.core.agent.guardrails import (
+    apply_output_guardrails,
+    classify_approval_risk,
+    inspect_user_input,
+    redact_sensitive_data,
+    sanitize_untrusted_context_field,
+)
 from app.core.agent.memory import ConversationMemory, make_thread_id
 from app.core.agent.prompts import (
     build_system_prompt,
@@ -46,6 +53,7 @@ from app.core.agent.prompts import (
 )
 from app.core.agent.tools import ProposalStagingContext, create_agent_tools
 from app.core.circuit.diff import compute_circuit_diff
+from app.core.circuit.models import Circuit
 from app.db import repositories as repo
 
 
@@ -254,6 +262,8 @@ class QubitLabAgentGraph:
                 db,
                 default_circuit_id=default_circuit_id,
                 proposal_stage=proposal_stage,
+                app_settings=self._settings,
+            )
             )
         )
         self._tool_map: dict[str, BaseTool] = {t.name: t for t in self._tools}
@@ -320,8 +330,8 @@ class QubitLabAgentGraph:
         circuit_id = state["circuit_id"]
         ctx = self._assembler.assemble(
             circuit_id,
-            selected_qubit=state.get("selected_qubit"),
-            selected_gate_id=state.get("selected_gate_id"),
+            selected_qubit=sanitize_untrusted_context_field(state.get("selected_qubit"), max_len=64),
+            selected_gate_id=sanitize_untrusted_context_field(state.get("selected_gate_id"), max_len=64),
         )
         context_text = self._assembler.to_prompt_text(ctx)
         history = self._memory.to_langchain_messages(circuit_id)
@@ -457,6 +467,14 @@ class QubitLabAgentGraph:
         sim_triggered = state.get("simulation_triggered", False)
         cv = state.get("circuit_version")
 
+        prior_sig_counts: dict[tuple[str, str], int] = {}
+        for prev in state.get("tool_records", []):
+            sig_key = (
+                str(prev.get("tool_name", "")),
+                json.dumps(prev.get("tool_input") or {}, sort_keys=True, default=str),
+            )
+            prior_sig_counts[sig_key] = prior_sig_counts.get(sig_key, 0) + 1
+
         for tc in requested_calls:
             tool_name = tc.get("name", "")
             tool_args = tc.get("args") or {}
@@ -468,6 +486,38 @@ class QubitLabAgentGraph:
                     "message": f"Maximum tool call limit ({self._max_tool_calls}) reached for this turn.",
                 })
                 new_messages.append(ToolMessage(content=err_payload, tool_call_id=tool_call_id, name=tool_name))
+                continue
+
+            call_sig = (
+                tool_name,
+                json.dumps(tool_args if isinstance(tool_args, dict) else {"arg": tool_args}, sort_keys=True, default=str),
+            )
+            prior_sig_counts[call_sig] = prior_sig_counts.get(call_sig, 0) + 1
+            if prior_sig_counts[call_sig] > 2:
+                err_payload = json.dumps({
+                    "error": "DUPLICATE_TOOL_CALL",
+                    "message": f"Repeated identical call to '{tool_name}' blocked to prevent an infinite tool loop.",
+                })
+                metrics.record_guardrail_event("tool_loop", action="blocked")
+                new_messages.append(ToolMessage(content=err_payload, tool_call_id=tool_call_id, name=tool_name))
+                new_records.append({
+                    "tool_name": tool_name,
+                    "input_summary": _summarize_tool_input(tool_args),
+                    "output_summary": f"Duplicate '{tool_name}' loop blocked",
+                    "tool_input": tool_args,
+                    "tool_output": {"error": "DUPLICATE_TOOL_CALL"},
+                    "status": "error",
+                    "duration_ms": 0,
+                })
+                self._emit(
+                    "guardrail_blocked",
+                    "Duplicate Tool Loop Blocked",
+                    "failed",
+                    f"Blocked repeated identical call to {tool_name}.",
+                    tool_name=tool_name,
+                    circuit_version=cv,
+                )
+                executed += 1
                 continue
 
             tool_fn = self._tool_map.get(tool_name)
@@ -518,8 +568,12 @@ class QubitLabAgentGraph:
             t0 = time.perf_counter()
             try:
                 raw_result = tool_fn.invoke(tool_args)
-                sanitized = sanitize_tool_output(redact_secrets(str(raw_result)))
+                sanitized = sanitize_tool_output(redact_secrets(str(raw_result), self._settings))
                 status = "error" if '"error":' in sanitized else "success"
+                if '"CROSS_CIRCUIT_ACCESS_DENIED"' in sanitized:
+                    metrics.record_guardrail_event("cross_circuit_tool", action="blocked")
+                elif '"RESOURCE_LIMIT_EXCEEDED"' in sanitized or '"INVALID_PARAMETER"' in sanitized:
+                    metrics.record_guardrail_event("tool_bounds", action="blocked")
                 if (
                     tool_name
                     in (
@@ -535,7 +589,7 @@ class QubitLabAgentGraph:
                     if tool_name == "simulate_circuit" or '"simulation_status": "completed_auto"' in sanitized:
                         sim_triggered = True
             except Exception as exc:
-                sanitized = json.dumps({"error": "TOOL_EXECUTION_ERROR", "message": redact_secrets(str(exc))})
+                sanitized = json.dumps({"error": "TOOL_EXECUTION_ERROR", "message": redact_secrets(str(exc), self._settings)})
                 status = "error"
 
             dur_ms = int(round((time.perf_counter() - t0) * 1000))
@@ -761,17 +815,19 @@ def _serialize_activity_row(row: Any) -> dict[str, Any]:
 
 
 def _serialize_approval_row(row: Any, current_version: Optional[int] = None) -> dict[str, Any]:
+    operations = row.operations_json or []
     return {
         "approval_id": row.approval_id,
         "execution_id": row.execution_id,
         "circuit_id": row.circuit_id,
         "project_id": row.project_id,
         "operation_type": row.operation_type,
+        "risk_level": classify_approval_risk(operations),
         "summary": row.summary,
         "base_version": row.base_version,
         "status": row.status,
         "is_stale": (current_version is not None and row.base_version != current_version and row.status == "pending"),
-        "operations": row.operations_json,
+        "operations": operations,
         "proposed_circuit": row.proposed_circuit_json,
         "diff": row.diff_json,
         "validation": row.validation_json,
@@ -839,6 +895,20 @@ def run_agent_turn(
     memory = ConversationMemory(db, history_window=cfg.agent_history_window)
     thread_id = make_thread_id(circuit_id)
 
+    try:
+        input_report = inspect_user_input(user_message, app_settings=cfg)
+    except Exception:
+        metrics.record_guardrail_event("input", action="blocked")
+        raise
+
+    metrics.record_guardrail_event(
+        "input",
+        action="sanitized" if input_report.secrets_redacted > 0 else "checked",
+    )
+    safe_user_message = input_report.cleaned_text
+    safe_selected_qubit = sanitize_untrusted_context_field(selected_qubit, max_len=64)
+    safe_selected_gate_id = sanitize_untrusted_context_field(selected_gate_id, max_len=64)
+
     circuit_row = repo.get_circuit(db, circuit_id)
     start_version = circuit_row.version if circuit_row is not None else 1
 
@@ -848,7 +918,7 @@ def run_agent_turn(
         project_id=project_id,
         session_id=session_id,
         thread_id=thread_id,
-        user_message=user_message,
+        user_message=safe_user_message,
         circuit_version_start=start_version,
         checkpoint_ref=thread_id,
     )
@@ -921,12 +991,21 @@ def run_agent_turn(
         )
         final_state = runner.run(
             circuit_id=circuit_id,
-            user_message=user_message,
-            selected_qubit=selected_qubit,
-            selected_gate_id=selected_gate_id,
+            user_message=safe_user_message,
+            selected_qubit=safe_selected_qubit,
+            selected_gate_id=safe_selected_gate_id,
             checkpointer=checkpointer,
         )
         return final_state, int(final_state.get("tokens_used", 0))
+
+    if input_report.secrets_redacted > 0:
+        _emit_activity(
+            event_type="guardrail_sanitized",
+            title="Sensitive Input Redacted",
+            status="completed",
+            description=f"Scrubbed {input_report.secrets_redacted} credential/secret pattern(s) before LLM dispatch.",
+            circuit_version=start_version,
+        )
 
     try:
         gw_result: GatewayInvocationResult[dict[str, Any]] = gw.execute(
@@ -955,9 +1034,53 @@ def run_agent_turn(
         raise
 
     final_state = gw_result.value
-    final_text = strip_private_reasoning(final_state.get("final_response") or "").strip()
+    raw_final_text = final_state.get("final_response") or ""
+    latest_circuit_row = repo.get_circuit(db, circuit_id)
+    latest_circuit_obj = (
+        Circuit.model_validate(latest_circuit_row.circuit_json)
+        if latest_circuit_row is not None
+        else None
+    )
+    latest_sim_pre = repo.get_latest_simulation(db, circuit_id)
+    if latest_sim_pre is None:
+        sim_status = "not_run"
+    elif latest_circuit_obj is not None and latest_sim_pre.result_json.get("circuit_version") != latest_circuit_obj.version:
+        sim_status = "stale"
+    else:
+        sim_status = "completed"
+
+    staged_added_qubits = [
+        str(op["qubit_id"])
+        for op in staging.operations
+        if op.get("action") == "add_qubit" and op.get("qubit_id")
+    ]
+    tool_records_raw = final_state.get("tool_records", [])
+    out_report = apply_output_guardrails(
+        raw_final_text,
+        app_settings=cfg,
+        circuit=latest_circuit_obj,
+        has_staged_proposals=staging.has_proposals(),
+        staged_added_qubits=staged_added_qubits,
+        tool_names_called=[str(r.get("tool_name", "")) for r in tool_records_raw],
+        simulation_status=sim_status,
+    )
+    final_text = out_report.cleaned_text.strip()
     if not final_text:
         final_text = "I inspected your circuit, but could not produce a complete explanation."
+
+    metrics.record_guardrail_event(
+        "output",
+        action="intervened" if out_report.interventions else "checked",
+    )
+    if out_report.interventions:
+        _emit_activity(
+            event_type="guardrail_intervened",
+            title="Output Guardrail Verified",
+            status="completed",
+            description="Applied output guardrail checks: " + ", ".join(out_report.interventions) + ".",
+            circuit_version=int(final_state.get("circuit_version", start_version)),
+            details={"interventions": out_report.interventions},
+        )
 
     pending_approvals_out: list[dict[str, Any]] = []
     if staging.has_proposals():
@@ -1023,7 +1146,8 @@ def run_agent_turn(
     )
 
     # Persist Layer A memory strictly with sanitized text
-    memory.add_user_message(project_id=project_id, circuit_id=circuit_id, content=user_message)
+    safe_memory_user, _ = redact_sensitive_data(safe_user_message, cfg)
+    memory.add_user_message(project_id=project_id, circuit_id=circuit_id, content=safe_memory_user)
 
     tool_summaries: list[ToolCallSummary] = []
     sanitized_tool_records: list[dict[str, Any]] = []

@@ -27,6 +27,11 @@ export default function ApprovalCard({
     currentCircuitVersion !== undefined && approval.base_version !== currentCircuitVersion
   const isStale = approval.is_stale || versionMismatch || approval.status === 'invalidated'
   const isPending = approval.status === 'pending'
+  const riskLevel =
+    approval.risk_level ??
+    (approval.operation_type === 'clear_circuit' || approval.operation_type === 'remove_qubit'
+      ? 'destructive'
+      : 'standard')
 
   const statusColors: Record<ApprovalRequest['status'], string> = {
     pending: 'text-ql-yellow border-ql-yellow/40 bg-ql-yellow/10',
@@ -48,6 +53,16 @@ export default function ApprovalCard({
           <span className="px-1.5 py-0.5 rounded font-mono text-[10px] font-semibold uppercase bg-ql-accent/15 text-ql-accent border border-ql-accent/30">
             {approval.operation_type.replace(/_/g, ' ')}
           </span>
+          {riskLevel === 'destructive' && (
+            <span className="px-1.5 py-0.5 rounded font-mono text-[10px] font-semibold uppercase bg-ql-red/15 text-ql-red border border-ql-red/40">
+              Destructive
+            </span>
+          )}
+          {riskLevel === 'elevated' && (
+            <span className="px-1.5 py-0.5 rounded font-mono text-[10px] font-semibold uppercase bg-ql-yellow/15 text-ql-yellow border border-ql-yellow/40">
+              Multi-Step
+            </span>
+          )}
           <span className="font-medium text-ql-text truncate">{approval.summary}</span>
         </div>
 
@@ -68,6 +83,13 @@ export default function ApprovalCard({
         <div className="text-[11px] px-2 py-1 rounded bg-ql-red/10 border border-ql-red/40 text-ql-red">
           Circuit version changed (proposal built for v{approval.base_version}, current circuit is v
           {currentCircuitVersion ?? '?'}). Reject or ask the agent to generate an updated plan.
+        </div>
+      )}
+
+      {/* High-impact destructive warning */}
+      {!isStale && isPending && riskLevel === 'destructive' && (
+        <div className="text-[11px] px-2 py-1 rounded bg-ql-red/10 border border-ql-red/40 text-ql-red">
+          High-impact destructive operation — carefully inspect the structural diff before clicking Approve &amp; Apply.
         </div>
       )}
 
