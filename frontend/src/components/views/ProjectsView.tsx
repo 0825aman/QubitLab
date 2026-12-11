@@ -110,7 +110,7 @@ export default function ProjectsView() {
   return (
     <main className="flex-1 min-h-0 overflow-y-auto bg-ql-bg text-ql-text">
       <div
-        className="mx-auto py-8 space-y-8"
+        className="mx-auto py-5 sm:py-8 space-y-6 sm:space-y-8"
         style={{
           width: 'min(calc(100% - 2 * var(--page-gutter)), var(--content-max-width))',
         }}
@@ -130,12 +130,12 @@ export default function ProjectsView() {
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 w-full sm:w-auto">
             {activeProjectId && (
               <button
                 type="button"
                 onClick={() => setActiveView('composer')}
-                className="nav-btn-primary px-4 py-2 text-xs"
+                className="nav-btn-primary px-4 py-2 text-xs w-full sm:w-auto text-center"
               >
                 Open Active Project in Composer →
               </button>
@@ -169,7 +169,7 @@ export default function ProjectsView() {
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Left Column: Create Project + Account Project List */}
-          <div className="lg:col-span-5 space-y-6">
+          <div className="lg:col-span-5 space-y-6 min-w-0">
             {/* Create Project Form */}
             <section data-tour="create-project-card" className="resource-card space-y-4">
               <div>
@@ -433,7 +433,7 @@ export default function ProjectsView() {
           </div>
 
           {/* Right Column: Active Project Circuits, Simulations & AI Chat History */}
-          <div className="lg:col-span-7 space-y-6">
+          <div className="lg:col-span-7 space-y-6 min-w-0">
             {!activeProjectDetail ? (
               <section className="resource-card py-12 text-center space-y-2">
                 <h2 className="text-base font-medium text-ql-text">No project selected</h2>
@@ -478,7 +478,7 @@ export default function ProjectsView() {
                         className="w-full h-8 px-2.5 rounded bg-ql-surface border border-ql-border text-xs text-ql-text focus:outline-none focus:border-ql-accent"
                       />
                     </div>
-                    <div className="w-28">
+                    <div className="w-full sm:w-28">
                       <label htmlFor="project-new-qubits" className="block text-[11px] text-ql-text-muted mb-1">
                         Qubits: <span className="font-mono text-ql-text">{newCircuitQubits}</span>
                       </label>

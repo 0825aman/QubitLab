@@ -135,9 +135,9 @@ export default function TopNav() {
     <>
       <header className="border-b border-ql-border bg-ql-surface shrink-0 select-none z-30">
         {/* ── Tier 1: Global Navigation Header ── */}
-        <div className="flex items-center justify-between gap-3 px-4 h-12 border-b border-ql-border">
+        <div className="flex items-center justify-between gap-2 sm:gap-3 px-2.5 sm:px-4 h-12 border-b border-ql-border">
           {/* Left: Product identity + primary links */}
-          <div className="flex items-center gap-5 min-w-0">
+          <div className="flex items-center gap-2 sm:gap-5 min-w-0">
             <button
               type="button"
               onClick={() => setActiveView('home')}
@@ -208,7 +208,7 @@ export default function TopNav() {
           </div>
 
           {/* Right: Search, appearance switcher, settings, mobile menu */}
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {/* Search entry point */}
             <div ref={searchBoxRef} className="relative hidden sm:block">
               <label htmlFor="global-resource-search" className="sr-only">
@@ -346,9 +346,34 @@ export default function TopNav() {
           <nav
             id="mobile-platform-nav"
             data-tour="mobile-nav-drawer"
-            className="md:hidden px-4 py-3 border-b border-ql-border bg-ql-bg space-y-2"
+            className="md:hidden px-3 sm:px-4 py-3 border-b border-ql-border bg-ql-bg space-y-2.5 max-h-[calc(100dvh-3.25rem)] overflow-y-auto shadow-lg"
             aria-label="Mobile navigation"
           >
+            <form
+              onSubmit={(e) => {
+                e.preventDefault()
+                if (resourceSearch.trim()) {
+                  setMobileMenuOpen(false)
+                  setActiveView('learn')
+                }
+              }}
+              className="flex items-center gap-2 sm:hidden"
+            >
+              <label htmlFor="mobile-resource-search" className="sr-only">
+                Search resources and gates
+              </label>
+              <input
+                id="mobile-resource-search"
+                type="search"
+                value={resourceSearch}
+                onChange={(e) => setResourceSearch(e.target.value)}
+                placeholder="Search tutorials, docs & gates…"
+                className="flex-1 h-8 px-2.5 rounded bg-ql-surface border border-ql-border text-xs text-ql-text placeholder:text-ql-text-muted focus:outline-none focus:border-ql-accent"
+              />
+              <button type="submit" className="nav-btn text-xs shrink-0">
+                Go
+              </button>
+            </form>
             <div className="flex flex-col gap-1">
               {NAV_ITEMS.map((item) => {
                 const isActive = activeView === item.key
@@ -398,7 +423,7 @@ export default function TopNav() {
             {user && (
               <div className="flex items-center justify-between pt-2 border-t border-ql-border">
                 <span className="text-xs font-mono text-ql-text-muted truncate max-w-[180px]">
-                  {user.email}
+                  {user.auth_provider === 'guest' ? 'Temporary guest session' : user.email}
                 </span>
                 <button
                   type="button"
@@ -419,9 +444,9 @@ export default function TopNav() {
 
         {/* ── Tier 2: Composer Workbench Sub-bar ── */}
         {activeView === 'composer' && (
-          <div className="flex flex-wrap items-center gap-2 px-4 py-1.5 bg-ql-surface">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 px-2.5 sm:px-4 py-1.5 bg-ql-surface">
             {/* Project & Circuit context + save indicator + status badge */}
-            <div className="flex items-center gap-2 mr-auto min-w-0 flex-wrap">
+            <div className="flex items-center gap-1.5 sm:gap-2 mr-auto min-w-0 flex-wrap">
               {projects.length > 0 && (
                 <div className="flex items-center gap-1">
                   <span className="text-[11px] text-ql-text-muted hidden lg:inline">Project:</span>
@@ -434,7 +459,7 @@ export default function TopNav() {
                         selectProject(nextPid, user?.user_id ?? null).catch(() => {})
                       }
                     }}
-                    className="h-7 max-w-[150px] px-2 rounded bg-ql-bg border border-ql-border text-xs text-ql-text focus:outline-none focus:border-ql-accent"
+                    className="h-7 max-w-[120px] sm:max-w-[150px] px-2 rounded bg-ql-bg border border-ql-border text-xs text-ql-text focus:outline-none focus:border-ql-accent"
                   >
                     {projects.map((p) => (
                       <option key={p.project_id} value={p.project_id}>
@@ -457,7 +482,7 @@ export default function TopNav() {
                       )
                     }
                   }}
-                  className="h-7 max-w-[160px] px-2 rounded bg-ql-bg border border-ql-border text-xs font-medium text-ql-text focus:outline-none focus:border-ql-accent"
+                  className="h-7 max-w-[120px] sm:max-w-[160px] px-2 rounded bg-ql-bg border border-ql-border text-xs font-medium text-ql-text focus:outline-none focus:border-ql-accent"
                 >
                   {activeProjectDetail.circuits.map((c) => (
                     <option key={c.circuit_id} value={c.circuit_id}>
@@ -467,7 +492,7 @@ export default function TopNav() {
                 </select>
               )}
 
-              <span className="text-ql-text text-xs font-semibold truncate max-w-[180px]">
+              <span className="text-ql-text text-xs font-semibold truncate max-w-[130px] sm:max-w-[180px]">
                 {circuit?.name ?? 'No circuit'}
               </span>
               {isSaving && (
@@ -485,7 +510,7 @@ export default function TopNav() {
             </div>
 
             {/* Panel toggles */}
-            <div className="flex items-center gap-1.5 flex-wrap">
+            <div className="flex items-center gap-1 sm:gap-1.5 flex-wrap w-full sm:w-auto">
               <button
                 type="button"
                 className={`nav-btn ${isLeftPanelOpen ? 'nav-btn-active' : ''}`}

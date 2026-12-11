@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import TopNav from '../layout/TopNav'
+import ResizablePanels from '../layout/ResizablePanels'
 import HomeView from './HomeView'
 import LearnDocsView from './LearnDocsView'
 import CategorySelector from './CategorySelector'
@@ -16,8 +17,14 @@ import type { Circuit } from '../../types/circuit'
 describe('Design system UI-UX, themes, and navigation', () => {
   const originalFetchSettings = useSettingsStore.getState().fetchSettings
   const originalLoadCircuit = useCircuitStore.getState().loadCircuit
+  const originalInnerWidth = window.innerWidth
 
   afterEach(() => {
+    Object.defineProperty(window, 'innerWidth', {
+      configurable: true,
+      writable: true,
+      value: originalInnerWidth,
+    })
     useSettingsStore.setState({ fetchSettings: originalFetchSettings })
     useCircuitStore.setState({ loadCircuit: originalLoadCircuit })
   })
@@ -353,5 +360,58 @@ describe('Design system UI-UX, themes, and navigation', () => {
     expect(screen.getByLabelText('Ollama (Local Dev) Model Card')).toBeInTheDocument()
     expect(screen.getAllByText('Circuit Tool-Calling')).toHaveLength(4)
     expect(screen.getAllByText(/Quantum Math/i)).toHaveLength(4)
+  })
+
+  it('renders mobile overlay side drawers cleanly below 768px and keeps TopNav mobile search accessible', () => {
+    Object.defineProperty(window, 'innerWidth', {
+      configurable: true,
+      writable: true,
+      value: 375,
+    })
+    useUIStore.setState({
+      isLeftPanelOpen: false,
+      isRightPanelOpen: false,
+      isMobileMenuOpen: false,
+    })
+
+    const { unmount } = render(
+      <ResizablePanels
+        left={<div>Mobile Left Gates</div>}
+        center={<div>Center Canvas Surface</div>}
+        right={<div>Mobile Right Bloch</div>}
+      />,
+    )
+
+    expect(screen.getByText('Center Canvas Surface')).toBeInTheDocument()
+    expect(screen.queryByTestId('mobile-panel-backdrop')).not.toBeInTheDocument()
+
+    // Opening left drawer on mobile shows left overlay + backdrop without opening right
+    act(() => {
+      useUIStore.getState().setLeftPanelOpen(true)
+    })
+    expect(screen.getByRole('complementary', { name: 'Qubit manager and gate library drawer' })).toBeInTheDocument()
+    expect(screen.getByTestId('mobile-panel-backdrop')).toBeInTheDocument()
+
+    // Opening right drawer on mobile automatically closes left drawer
+    act(() => {
+      useUIStore.getState().setRightPanelOpen(true)
+    })
+    expect(useUIStore.getState().isLeftPanelOpen).toBe(false)
+    expect(screen.getByRole('complementary', { name: 'Gate properties and Bloch sphere drawer' })).toBeInTheDocument()
+
+    // Backdrop click closes open drawer
+    fireEvent.click(screen.getByTestId('mobile-panel-backdrop'))
+    expect(useUIStore.getState().isRightPanelOpen).toBe(false)
+    expect(screen.queryByTestId('mobile-panel-backdrop')).not.toBeInTheDocument()
+    unmount()
+
+    // TopNav mobile drawer exposes search + closes on search submit
+    render(<TopNav />)
+    fireEvent.click(screen.getByLabelText('Toggle navigation menu'))
+    const mobileInput = screen.getByLabelText('Search resources and gates')
+    fireEvent.change(mobileInput, { target: { value: 'Teleportation' } })
+    fireEvent.submit(mobileInput.closest('form')!)
+    expect(useUIStore.getState().activeView).toBe('learn')
+    expect(useUIStore.getState().isMobileMenuOpen).toBe(false)
   })
 })

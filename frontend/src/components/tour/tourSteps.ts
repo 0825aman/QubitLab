@@ -38,11 +38,17 @@ function prepareStepUI(
   if (opts.bottomTab) {
     ui.setActiveBottomTab(opts.bottomTab)
   }
-  if (opts.leftPanel !== undefined) {
-    ui.setLeftPanelOpen(opts.leftPanel)
-  }
-  if (opts.rightPanel !== undefined) {
-    ui.setRightPanelOpen(opts.rightPanel)
+  const isSmall = typeof window !== 'undefined' && window.innerWidth < 768
+  if (isSmall) {
+    ui.setLeftPanelOpen(Boolean(opts.leftPanel))
+    ui.setRightPanelOpen(Boolean(opts.rightPanel))
+  } else {
+    if (opts.leftPanel !== undefined) {
+      ui.setLeftPanelOpen(opts.leftPanel)
+    }
+    if (opts.rightPanel !== undefined) {
+      ui.setRightPanelOpen(opts.rightPanel)
+    }
   }
   ui.setActiveView(view)
 }

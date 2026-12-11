@@ -176,7 +176,7 @@ export default function TourTooltip({
       }
       className={
         isMobile
-          ? 'fixed inset-x-3 bottom-3 z-[70] pointer-events-auto rounded-md border border-ql-border bg-ql-surface text-ql-text p-4 space-y-3 transition-all duration-200 motion-reduce:transition-none'
+          ? 'fixed inset-x-3 bottom-3 z-[70] pointer-events-auto rounded-md border border-ql-border bg-ql-surface text-ql-text p-3.5 sm:p-4 space-y-2.5 sm:space-y-3 max-h-[45dvh] overflow-y-auto transition-all duration-200 motion-reduce:transition-none'
           : 'fixed z-[70] pointer-events-auto rounded-md border border-ql-border bg-ql-surface text-ql-text p-4 space-y-3 transition-all duration-200 motion-reduce:transition-none'
       }
     >

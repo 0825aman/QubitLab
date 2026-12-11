@@ -104,6 +104,20 @@ interface UIState {
 
 const initialThemeMode = readStoredThemeMode()
 const initialResolvedTheme = applyThemeToDocument(initialThemeMode)
+const isSmallViewport = () => typeof window !== 'undefined' && window.innerWidth < 768
+
+function sidePanelPatch(side: 'left' | 'right', open: boolean) {
+  if (side === 'left') {
+    return {
+      isLeftPanelOpen: open,
+      ...(open && isSmallViewport() ? { isRightPanelOpen: false } : {}),
+    }
+  }
+  return {
+    isRightPanelOpen: open,
+    ...(open && isSmallViewport() ? { isLeftPanelOpen: false } : {}),
+  }
+}
 
 export const useUIStore = create<UIState>((set, get) => ({
   activeView: 'composer',
@@ -118,8 +132,8 @@ export const useUIStore = create<UIState>((set, get) => ({
   activeCircuitId: null,
   isDraggingGate: false,
   draggingGateType: null,
-  isLeftPanelOpen: true,
-  isRightPanelOpen: true,
+  isLeftPanelOpen: !isSmallViewport(),
+  isRightPanelOpen: !isSmallViewport(),
   isBottomPanelOpen: false,
   activeBottomTab: 'inspector',
   isSettingsOpen: false,
@@ -150,11 +164,11 @@ export const useUIStore = create<UIState>((set, get) => ({
   setActiveCircuit: (circuitId) => set({ activeCircuitId: circuitId }),
   setDraggingGate: (gateType) =>
     set({ isDraggingGate: gateType !== null, draggingGateType: gateType }),
-  toggleLeftPanel: () => set((s) => ({ isLeftPanelOpen: !s.isLeftPanelOpen })),
-  toggleRightPanel: () => set((s) => ({ isRightPanelOpen: !s.isRightPanelOpen })),
+  toggleLeftPanel: () => set((s) => sidePanelPatch('left', !s.isLeftPanelOpen)),
+  toggleRightPanel: () => set((s) => sidePanelPatch('right', !s.isRightPanelOpen)),
   toggleBottomPanel: () => set((s) => ({ isBottomPanelOpen: !s.isBottomPanelOpen })),
-  setLeftPanelOpen: (open) => set({ isLeftPanelOpen: open }),
-  setRightPanelOpen: (open) => set({ isRightPanelOpen: open }),
+  setLeftPanelOpen: (open) => set(() => sidePanelPatch('left', open)),
+  setRightPanelOpen: (open) => set(() => sidePanelPatch('right', open)),
   setBottomPanelOpen: (open) => set({ isBottomPanelOpen: open }),
   setActiveBottomTab: (tab) => set({ activeBottomTab: tab }),
   setSettingsOpen: (open) => set({ isSettingsOpen: open }),

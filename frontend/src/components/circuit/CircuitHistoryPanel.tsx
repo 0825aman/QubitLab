@@ -135,9 +135,9 @@ export default function CircuitHistoryPanel() {
   const avail = versionsData?.available_versions ?? [circuit.version]
 
   return (
-    <div className="flex h-full bg-ql-bg text-xs overflow-hidden">
+    <div className="flex flex-col md:flex-row h-full bg-ql-bg text-xs overflow-y-auto md:overflow-hidden">
       {/* Left: Version Timeline */}
-      <div className="w-1/2 border-r border-ql-border flex flex-col overflow-hidden">
+      <div className="w-full md:w-1/2 max-h-[45%] md:max-h-none border-b md:border-b-0 md:border-r border-ql-border flex flex-col overflow-hidden shrink-0 md:shrink">
         <div className="flex items-center justify-between px-3 py-1.5 border-b border-ql-border bg-ql-surface shrink-0 gap-2">
           <span className="font-semibold text-ql-text truncate">
             Version Log ({versionsData?.total ?? 0} mutations · Head v{circuit.version})
@@ -241,7 +241,7 @@ export default function CircuitHistoryPanel() {
       </div>
 
       {/* Right: Semantic Diff Comparison */}
-      <div className="w-1/2 flex flex-col overflow-hidden">
+      <div className="w-full md:w-1/2 flex-1 md:flex-initial min-h-[160px] flex flex-col overflow-hidden">
         <div className="flex flex-wrap items-center gap-2 px-3 py-1.5 border-b border-ql-border bg-ql-surface shrink-0">
           <span className="font-semibold text-ql-text">Compare:</span>
           <select

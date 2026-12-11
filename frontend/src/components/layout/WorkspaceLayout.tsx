@@ -96,7 +96,7 @@ export default function WorkspaceLayout() {
 
   if (authStatus === 'checking') {
     return (
-      <div className="w-full h-screen bg-ql-bg text-ql-text flex items-center justify-center">
+      <div className="w-full h-[100dvh] min-h-[100dvh] bg-ql-bg text-ql-text flex items-center justify-center">
         <div className="text-xs font-mono text-ql-text-muted">Verifying QubitLab session…</div>
       </div>
     )
@@ -111,7 +111,7 @@ export default function WorkspaceLayout() {
   }
 
   return (
-    <div className="w-full h-screen bg-ql-bg text-ql-text flex flex-col overflow-hidden">
+    <div className="w-full h-[100dvh] min-h-[100dvh] bg-ql-bg text-ql-text flex flex-col overflow-hidden">
       <TopNav />
 
       {/* Live simulation hooks stay active regardless of current workspace tab */}

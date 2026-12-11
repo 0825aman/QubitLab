@@ -92,7 +92,7 @@ export default function GatePropertiesPanel() {
                 value={theta}
                 onChange={(e) => setTheta(e.target.value)}
                 onKeyDown={(e) => { if (e.key === 'Enter') handleApplyTheta() }}
-                className="flex-1 px-2 py-1 rounded bg-ql-surface-2 border border-ql-border
+                className="flex-1 min-w-0 px-2 py-1 rounded bg-ql-surface-2 border border-ql-border
                            text-ql-text text-xs font-mono focus:outline-none focus:border-ql-accent"
                 placeholder="e.g. 1.5708"
               />

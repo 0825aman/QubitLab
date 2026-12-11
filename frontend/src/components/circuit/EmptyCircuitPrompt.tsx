@@ -48,8 +48,8 @@ export default function EmptyCircuitPrompt() {
   }
 
   return (
-    <div className="w-full h-full flex items-center justify-center bg-ql-bg">
-      <div className="bg-ql-surface border border-ql-border rounded-lg p-8 w-80 flex flex-col gap-5">
+    <div className="w-full h-full flex items-center justify-center bg-ql-bg p-4 overflow-y-auto">
+      <div className="bg-ql-surface border border-ql-border rounded-lg p-5 sm:p-8 w-full max-w-xs flex flex-col gap-5">
         <div>
           <h2 className="text-ql-text font-semibold text-base mb-1">Create a Circuit</h2>
           <p className="text-ql-text-muted text-xs">

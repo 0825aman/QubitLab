@@ -99,7 +99,7 @@ export default function LearnDocsView() {
   return (
     <main className="flex-1 min-h-0 overflow-y-auto bg-ql-bg text-ql-text">
       <div
-        className="mx-auto py-10 space-y-10"
+        className="mx-auto py-6 sm:py-10 space-y-8 sm:space-y-10"
         style={{
           width: 'min(calc(100% - 2 * var(--page-gutter)), var(--content-max-width))',
         }}
@@ -118,7 +118,7 @@ export default function LearnDocsView() {
             </p>
           </div>
 
-          <div className="flex items-center gap-3 w-full md:w-auto">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3 w-full md:w-auto">
             <input
               type="search"
               value={resourceSearch}
@@ -131,7 +131,7 @@ export default function LearnDocsView() {
             <button
               type="button"
               onClick={() => setActiveView('composer')}
-              className="nav-btn-primary px-4 py-2.5 text-xs shrink-0"
+              className="nav-btn-primary px-4 py-2.5 text-xs shrink-0 text-center"
             >
               Open Composer
             </button>
@@ -176,7 +176,7 @@ export default function LearnDocsView() {
           </div>
 
           {tutorials.length === 0 ? (
-            <div className="resource-card flex items-center justify-between gap-4">
+            <div className="resource-card flex flex-wrap items-center justify-between gap-3">
               <p className="text-sm text-ql-text-muted">
                 No tutorials matched &ldquo;{resourceSearch}&rdquo;.
               </p>
@@ -383,7 +383,7 @@ export default function LearnDocsView() {
 
                     {item.apiDocs && isApiExpanded && (
                       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 pt-4 border-t border-ql-border/70 text-xs">
-                        <div className="lg:col-span-6 space-y-3">
+                        <div className="lg:col-span-6 space-y-3 min-w-0">
                           <div className="space-y-1">
                             <div className="font-semibold uppercase tracking-wider text-ql-text-muted text-[11px]">
                               Endpoint Reference
@@ -409,7 +409,7 @@ export default function LearnDocsView() {
                           </div>
                         </div>
 
-                        <div className="lg:col-span-6 space-y-3">
+                        <div className="lg:col-span-6 space-y-3 min-w-0">
                           <div className="space-y-1.5">
                             <div className="font-semibold uppercase tracking-wider text-ql-text-muted text-[11px]">
                               Request · {item.apiDocs.requestExample.title}

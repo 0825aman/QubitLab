@@ -50,8 +50,8 @@ export default function AgentActivityPanel() {
   return (
     <div className="flex flex-col h-full bg-ql-bg text-xs overflow-hidden">
       {/* Header strip */}
-      <div className="flex items-center justify-between px-3 py-1.5 border-b border-ql-border bg-ql-surface shrink-0">
-        <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-1.5 px-3 py-1.5 border-b border-ql-border bg-ql-surface shrink-0">
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
           <span className="font-semibold text-ql-text">Live Activity &amp; Approvals</span>
           <span className="text-[10px] font-mono text-ql-text-muted">
             {activityEvents.length} event(s)

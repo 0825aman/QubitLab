@@ -20,8 +20,21 @@ const RIGHT_MAX  = 600  // px
 const RIGHT_DEFAULT = 320 // px (w-80)
 
 export default function ResizablePanels({ left, center, right }: ResizablePanelsProps) {
-  const isLeftOpen  = useUIStore((s) => s.isLeftPanelOpen)
+  const isLeftOpen = useUIStore((s) => s.isLeftPanelOpen)
   const isRightOpen = useUIStore((s) => s.isRightPanelOpen)
+  const setLeftPanelOpen = useUIStore((s) => s.setLeftPanelOpen)
+  const setRightPanelOpen = useUIStore((s) => s.setRightPanelOpen)
+  const [isMobile, setIsMobile] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 768 : false,
+  )
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const handleResize = () => setIsMobile(window.innerWidth < 768)
+    handleResize()
+    window.addEventListener('resize', handleResize)
+    return () => window.removeEventListener('resize', handleResize)
+  }, [])
 
   const [leftWidth,  setLeftWidth]  = useState(LEFT_DEFAULT)
   const [rightWidth, setRightWidth] = useState(RIGHT_DEFAULT)
@@ -64,8 +77,73 @@ export default function ResizablePanels({ left, center, right }: ResizablePanels
     }
   }, [])
 
+  if (isMobile) {
+    return (
+      <div className="relative flex flex-1 min-h-0 overflow-hidden">
+        {(isLeftOpen || isRightOpen) && (
+          <button
+            type="button"
+            data-testid="mobile-panel-backdrop"
+            aria-label="Close open side drawer"
+            onClick={() => {
+              setLeftPanelOpen(false)
+              setRightPanelOpen(false)
+            }}
+            className="absolute inset-0 z-20 bg-black/50 backdrop-blur-[1px]"
+          />
+        )}
+
+        {isLeftOpen && (
+          <aside
+            aria-label="Qubit manager and gate library drawer"
+            className="absolute inset-y-0 left-0 z-30 w-[min(85vw,300px)] max-w-full flex flex-col overflow-hidden bg-ql-surface shadow-2xl border-r border-ql-border"
+          >
+            <div className="flex items-center justify-between px-3 py-2 border-b border-ql-border bg-ql-bg shrink-0">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-ql-text-muted">
+                Qubits &amp; Gates
+              </span>
+              <button
+                type="button"
+                aria-label="Close gates drawer"
+                onClick={() => setLeftPanelOpen(false)}
+                className="nav-btn text-[11px] py-0.5 px-2"
+              >
+                ✕ Done
+              </button>
+            </div>
+            <div className="flex-1 min-h-0 overflow-hidden">{left}</div>
+          </aside>
+        )}
+
+        <main className="flex-1 min-w-0 overflow-hidden bg-ql-bg">{center}</main>
+
+        {isRightOpen && (
+          <aside
+            aria-label="Gate properties and Bloch sphere drawer"
+            className="absolute inset-y-0 right-0 z-30 w-[min(90vw,340px)] max-w-full flex flex-col overflow-hidden bg-ql-surface shadow-2xl border-l border-ql-border"
+          >
+            <div className="flex items-center justify-between px-3 py-2 border-b border-ql-border bg-ql-bg shrink-0">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-ql-text-muted">
+                Inspector &amp; Bloch
+              </span>
+              <button
+                type="button"
+                aria-label="Close Bloch drawer"
+                onClick={() => setRightPanelOpen(false)}
+                className="nav-btn text-[11px] py-0.5 px-2"
+              >
+                ✕ Done
+              </button>
+            </div>
+            <div className="flex-1 min-h-0 overflow-hidden">{right}</div>
+          </aside>
+        )}
+      </div>
+    )
+  }
+
   return (
-    <div className="flex flex-1 min-h-0 overflow-hidden">
+    <div className="relative flex flex-1 min-h-0 overflow-hidden">
 
       {/* ── Left panel ── */}
       {isLeftOpen && (

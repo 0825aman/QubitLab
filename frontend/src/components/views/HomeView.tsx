@@ -113,21 +113,21 @@ curl -X POST ${apiOrigin}/api/v1/agent/chat \\
   return (
     <main className="flex-1 min-h-0 overflow-y-auto bg-ql-bg text-ql-text">
       <div
-        className="mx-auto py-10 space-y-12"
+        className="mx-auto py-6 sm:py-10 space-y-8 sm:space-y-12"
         style={{
           width: 'min(calc(100% - 2 * var(--page-gutter)), var(--content-max-width))',
         }}
       >
         {/* ── 1. Hero & Primary Entry CTA ── */}
-        <section className="space-y-6 border-b border-ql-border pb-10">
+        <section className="space-y-5 sm:space-y-6 border-b border-ql-border pb-6 sm:pb-10">
           <div className="space-y-3 max-w-3xl">
             <div className="text-xs font-semibold uppercase tracking-wider text-ql-text-muted">
               Quantum Workspace &amp; Deterministic Simulation
             </div>
-            <h1 className="text-3xl sm:text-4xl font-normal tracking-tight text-ql-text">
+            <h1 className="text-2xl sm:text-4xl font-normal tracking-tight text-ql-text">
               QubitLab Quantum Platform
             </h1>
-            <p className="text-base text-ql-text-muted leading-relaxed">
+            <p className="text-sm sm:text-base text-ql-text-muted leading-relaxed">
               Design multi-qubit circuits visually, verify physical rotations on a live 3D Bloch sphere,
               and inspect statevectors with a Qiskit-grounded AI assistant.
             </p>
@@ -214,7 +214,7 @@ curl -X POST ${apiOrigin}/api/v1/agent/chat \\
 
           {/* Active Category Overview + Local Compute Access Card */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div className="resource-card lg:col-span-2 flex flex-col justify-between gap-4">
+            <div className="resource-card lg:col-span-2 flex flex-col justify-between gap-4 min-w-0">
               <div className="space-y-2">
                 <div className="text-xs font-semibold uppercase tracking-wider text-ql-accent">
                   {activeCategoryMeta.label} · Overview
@@ -234,7 +234,7 @@ curl -X POST ${apiOrigin}/api/v1/agent/chat \\
             </div>
 
             {/* Simulator & Assistant Runtime CTA */}
-            <div className="resource-card bg-ql-surface flex flex-col justify-between gap-4">
+            <div className="resource-card bg-ql-surface flex flex-col justify-between gap-4 min-w-0">
               <div className="space-y-2">
                 <div className="text-xs font-semibold uppercase tracking-wider text-ql-text-muted">
                   Compute &amp; Assistant Runtime
@@ -293,7 +293,7 @@ curl -X POST ${apiOrigin}/api/v1/agent/chat \\
                 return (
                   <article
                     key={item.id}
-                    className="resource-card flex flex-col justify-between gap-4"
+                    className="resource-card flex flex-col justify-between gap-4 min-w-0"
                   >
                     <div className="space-y-2">
                       <div className="flex items-center justify-between text-xs font-medium">
@@ -340,7 +340,7 @@ curl -X POST ${apiOrigin}/api/v1/agent/chat \\
 
         {/* ── 4. Research Highlights & Developer Quickstart ── */}
         <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 pt-2">
-          <div className="lg:col-span-7 space-y-4">
+          <div className="lg:col-span-7 space-y-4 min-w-0">
             <h2 className="text-xl font-normal text-ql-text">Architecture &amp; Research Highlights</h2>
             <div className="space-y-3">
               {RESEARCH_HIGHLIGHTS.map((item) => (
@@ -355,9 +355,9 @@ curl -X POST ${apiOrigin}/api/v1/agent/chat \\
             </div>
           </div>
 
-          <div className="lg:col-span-5 space-y-4">
+          <div className="lg:col-span-5 space-y-4 min-w-0">
             <h2 className="text-xl font-normal text-ql-text">Developer Quickstart</h2>
-            <div className="resource-card space-y-3 bg-ql-surface">
+            <div className="resource-card space-y-3 bg-ql-surface min-w-0">
               <div className="flex items-start justify-between gap-2">
                 <p className="text-sm text-ql-text-muted leading-relaxed">
                   Create circuits, execute Qiskit statevector runs, and query the tool-grounded LangGraph agent via REST.

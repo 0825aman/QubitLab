@@ -7,7 +7,7 @@
   /* Layout & Spacing */
   --content-max-width: 1280px;
   --page-gutter: 32px;
-  --page-gutter-mobile: 20px;
+  --page-gutter-mobile: 14px;
   --header-height: 56px;
   --section-space-y: 48px;
   --section-space-y-mobile: 32px;
@@ -169,6 +169,7 @@ body,
 @media (max-width: 767px) {
   :root {
     --page-gutter: var(--page-gutter-mobile);
+    --card-padding: 14px;
     --section-space-y: var(--section-space-y-mobile);
   }
 }
@@ -195,6 +196,7 @@ body,
            disabled:opacity-40 disabled:cursor-not-allowed
            transition-colors duration-100;
     border-radius: var(--radius-md);
+    touch-action: manipulation;
   }
   .nav-btn-active {
     @apply text-ql-accent border-ql-accent/60 bg-ql-accent/10 font-semibold;
@@ -206,6 +208,7 @@ body,
     background-color: #0f62fe;
     border: 1px solid #0f62fe;
     border-radius: var(--radius-md);
+    touch-action: manipulation;
   }
   .nav-btn-primary:hover:not(:disabled) {
     background-color: #0043ce;
@@ -245,6 +248,7 @@ body,
            cursor-grab active:cursor-grabbing
            select-none transition-colors duration-100;
     border-radius: var(--radius-md);
+    touch-action: manipulation;
   }
 
   /* Gate node on canvas */
@@ -255,6 +259,7 @@ body,
            text-ql-text cursor-pointer select-none
            transition-colors duration-100;
     border-radius: var(--radius-md);
+    touch-action: manipulation;
   }
   .gate-node-selected {
     @apply ring-2 ring-ql-accent ring-offset-1 ring-offset-ql-bg border-ql-accent;

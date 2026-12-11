@@ -32,9 +32,9 @@ export default function SourceTracePanel() {
   }
 
   return (
-    <div className="flex h-full bg-ql-bg text-xs overflow-hidden">
+    <div className="flex flex-col md:flex-row h-full bg-ql-bg text-xs overflow-y-auto md:overflow-hidden">
       {/* Left execution list */}
-      <div className="w-60 border-r border-ql-border bg-ql-surface flex flex-col shrink-0">
+      <div className="w-full md:w-60 h-40 md:h-auto border-b md:border-b-0 md:border-r border-ql-border bg-ql-surface flex flex-col shrink-0">
         <div className="px-3 py-1.5 border-b border-ql-border text-[11px] font-semibold text-ql-text">
           Executions ({executions.length})
         </div>

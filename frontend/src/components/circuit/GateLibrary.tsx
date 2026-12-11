@@ -73,6 +73,7 @@ const GATE_CATALOG: { category: string; gates: GateEntry[] }[] = [
 export default function GateLibrary() {
   const [search, setSearch] = useState('')
   const [isOpen, setIsOpen] = useState(true)
+  const [lastAddedNotice, setLastAddedNotice] = useState<string | null>(null)
   const setDraggingGate = useUIStore((s) => s.setDraggingGate)
   const circuit = useCircuitStore((s) => s.circuit)
   const addGate = useCircuitStore((s) => s.addGate)
@@ -103,7 +104,16 @@ export default function GateLibrary() {
       )
       .reduce((acc, g) => Math.max(acc, g.step), -1)
 
-    addGate(gateType, targetQubit.id, maxStep + 1, controlQubitId).catch(() => {})
+    addGate(gateType, targetQubit.id, maxStep + 1, controlQubitId)
+      .then(() => {
+        setLastAddedNotice(`Added ${gateType} on ${targetQubit.label} (step ${maxStep + 1})`)
+        window.setTimeout(() => {
+          setLastAddedNotice((curr) =>
+            curr?.includes(`${gateType} on ${targetQubit.label} (step ${maxStep + 1})`) ? null : curr,
+          )
+        }, 1600)
+      })
+      .catch(() => {})
   }
 
   const filtered = search.trim()
@@ -190,9 +200,17 @@ export default function GateLibrary() {
             ))}
           </div>
 
-          {/* Drag hint */}
-          <div className="px-3 py-2 border-t border-ql-border text-[10px] text-ql-text-muted shrink-0">
-            Drag or click a gate onto the circuit
+          {/* Drag / tap hint */}
+          <div className="px-3 py-2 border-t border-ql-border text-[10px] text-ql-text-muted shrink-0 flex items-center justify-between gap-2">
+            <span className="truncate">
+              {lastAddedNotice ? (
+                <span className="text-ql-green font-medium" role="status">
+                  {lastAddedNotice}
+                </span>
+              ) : (
+                'Tap or drag a gate onto the circuit'
+              )}
+            </span>
           </div>
         </>
       )}

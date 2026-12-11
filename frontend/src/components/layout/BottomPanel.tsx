@@ -48,7 +48,9 @@ export default function BottomPanel() {
   ]
 
   const tallTabs: BottomTab[] = ['agent', 'activity', 'trace', 'history', 'export']
-  const expandedHeight = tallTabs.includes(activeTab) ? 'h-80' : 'h-56'
+  const expandedHeight = tallTabs.includes(activeTab)
+    ? 'h-[50dvh] max-h-[420px] sm:max-h-none sm:h-80'
+    : 'h-[40dvh] max-h-[300px] sm:max-h-none sm:h-56'
 
   return (
     <div
@@ -90,7 +92,7 @@ export default function BottomPanel() {
                 if (!isBottomPanelOpen) toggleBottomPanel()
               }}
               className={[
-                'px-3 h-full text-xs border-r border-ql-border border-t-2 transition-colors whitespace-nowrap flex items-center gap-1.5',
+                'px-2.5 sm:px-3 h-full text-xs border-r border-ql-border border-t-2 transition-colors whitespace-nowrap flex items-center gap-1.5 shrink-0',
                 isSelected
                   ? 'border-t-ql-accent text-ql-text font-semibold bg-ql-bg'
                   : 'border-t-transparent font-medium text-ql-text-muted hover:text-ql-text',
@@ -123,7 +125,7 @@ export default function BottomPanel() {
                   if (!isBottomPanelOpen) toggleBottomPanel()
                 }}
                 className={[
-                  'px-3 h-full text-xs border-r border-ql-border border-t-2 transition-colors whitespace-nowrap flex items-center gap-1.5',
+                  'px-2.5 sm:px-3 h-full text-xs border-r border-ql-border border-t-2 transition-colors whitespace-nowrap flex items-center gap-1.5 shrink-0',
                   isSelected
                     ? 'border-t-ql-accent text-ql-text font-semibold bg-ql-bg'
                     : 'border-t-transparent font-medium text-ql-text-muted hover:text-ql-text',

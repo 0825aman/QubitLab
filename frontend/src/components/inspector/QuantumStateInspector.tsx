@@ -80,7 +80,7 @@ export default function QuantumStateInspector() {
           </button>
         ))}
 
-        <div className="ml-auto flex items-center pr-2 gap-2">
+        <div className="ml-auto flex flex-wrap items-center px-2 py-1 gap-1.5 sm:gap-2">
           <span
             className="px-1.5 py-0.5 rounded text-[9px] font-mono bg-ql-surface-2 border border-ql-border text-ql-accent"
             title="Mathematical provenance of displayed data"

@@ -267,7 +267,7 @@ export default function WorkloadsView() {
                     key={run.run_id}
                     className="flex flex-wrap items-center justify-between gap-2 rounded border border-ql-border bg-ql-bg px-3 py-2 text-xs"
                   >
-                    <div className="flex items-center gap-2 font-mono">
+                    <div className="flex flex-wrap items-center gap-2 font-mono">
                       <span className="text-ql-accent font-semibold">{run.run_type}</span>
                       <span className="text-ql-text">v{run.circuit_version}</span>
                       <span className="text-ql-text-muted capitalize">· {run.status}</span>

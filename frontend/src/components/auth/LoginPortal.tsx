@@ -128,12 +128,12 @@ export default function LoginPortal() {
             />
             <circle cx="12" cy="12" r="2" fill="currentColor" />
           </svg>
-          <span className="font-semibold text-sm tracking-tight text-ql-text">
+          <span className="font-semibold text-xs sm:text-sm tracking-tight text-ql-text truncate">
             QubitLab Quantum Platform
           </span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <a
             href={docsUrl()}
             target="_blank"
@@ -154,23 +154,23 @@ export default function LoginPortal() {
       </header>
 
       {/* Main Centered Login Portal */}
-      <main className="flex-1 flex items-center justify-center p-4 sm:p-8">
-        <div className="w-full max-w-4xl grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+      <main className="flex-1 flex items-center justify-center p-3 sm:p-8">
+        <div className="w-full max-w-4xl grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-center">
           {/* Left Hero Column */}
-          <section className="lg:col-span-6 space-y-5">
-            <h1 className="text-3xl sm:text-4xl font-normal tracking-tight text-ql-text">
+          <section className="lg:col-span-6 space-y-3 sm:space-y-5">
+            <h1 className="text-2xl sm:text-4xl font-normal tracking-tight text-ql-text">
               Sign in to QubitLab
             </h1>
-            <p className="text-sm text-ql-text-muted leading-relaxed">
+            <p className="text-xs sm:text-sm text-ql-text-muted leading-relaxed">
               Keep every quantum project, multi-qubit circuit revision, deterministic Qiskit
               simulation, and AI Agent conversation isolated and saved inside its own project workspace.
             </p>
           </section>
 
           {/* Right Auth Card */}
-          <section className="lg:col-span-6">
+          <section className="lg:col-span-6 min-w-0">
             <div
-              className="bg-ql-surface border border-ql-border rounded-md p-6 sm:p-7 space-y-5"
+              className="bg-ql-surface border border-ql-border rounded-md p-4 sm:p-7 space-y-5"
               style={{ boxShadow: 'var(--shadow-card)' }}
             >
               {pendingVerificationEmail ? (
