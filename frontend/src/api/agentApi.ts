@@ -20,18 +20,34 @@ const BASE = apiUrl('/api/v1')
 export class AgentApiError extends Error {
   status: number
   code: string
+  provider?: string
+  model?: string
 
-  constructor(message: string, status: number, code = 'AGENT_ERROR') {
+  constructor(
+    message: string,
+    status: number,
+    code = 'AGENT_ERROR',
+    provider?: string,
+    model?: string,
+  ) {
     super(message)
     this.name = 'AgentApiError'
     this.status = status
     this.code = code
+    this.provider = provider
+    this.model = model
   }
 }
 
 async function parseError(res: Response): Promise<never> {
   const body = (await res.json().catch(() => ({}))) as {
-    detail?: { message?: string; error?: string; code?: string } | string
+    detail?: {
+      message?: string
+      error?: string
+      code?: string
+      provider?: string
+      model?: string
+    } | string
     message?: string
     error?: string
   }
@@ -40,6 +56,8 @@ async function parseError(res: Response): Promise<never> {
       body.detail.message ?? `HTTP ${res.status}`,
       res.status,
       body.detail.code ?? body.detail.error ?? 'AGENT_ERROR',
+      body.detail.provider,
+      body.detail.model,
     )
   }
   const msg =

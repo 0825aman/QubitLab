@@ -78,8 +78,8 @@ def test_rate_limiter_global_daily_limit(db):
 
 def test_rate_limiter_global_token_budget(db):
     cfg = Settings(
-        llm_provider="ollama",
-        llm_model="qwen2.5:7b",
+        llm_provider="groq",
+        llm_model="qwen/qwen3.8-27b",
         agent_global_daily_token_budget=500,
     )
     gw = LLMGateway(db, app_settings=cfg)
@@ -88,6 +88,11 @@ def test_rate_limiter_global_token_budget(db):
     with pytest.raises(RateLimitExceededError) as exc_info:
         gw.check_rate_limits("u2")
     assert exc_info.value.code == "global_token_budget_exceeded"
+
+    # Exhausting Groq must never lock out unused providers.
+    gw.check_rate_limits("u2", provider="openrouter")
+    gw.check_rate_limits("u2", provider="watsonx")
+    gw.check_rate_limits("u2", provider="ollama")
 
 
 def test_gateway_retries_transient_then_succeeds(db):
@@ -200,3 +205,61 @@ def test_gateway_switches_immediately_on_tool_use_failed(db):
     assert res.model == "openai/gpt-oss-20b"
     assert res.value == "staged-ghz"
     assert calls == ["qwen/qwen3.8-27b", "openai/gpt-oss-20b"]
+
+
+def test_rate_limiter_isolates_providers_and_exempts_ollama_tokens(db):
+    cfg = Settings(
+        llm_provider="groq",
+        llm_model="qwen/qwen3.8-27b",
+        agent_max_requests_per_user_per_hour=50,
+        agent_max_requests_per_day_global=2,
+        agent_global_daily_token_budget=500,
+    )
+    gw = LLMGateway(db, app_settings=cfg)
+    repo.record_agent_usage(db, session_id="u1", provider="groq", model="qwen/qwen3.8-27b", tokens_used=300)
+    repo.record_agent_usage(db, session_id="u2", provider="groq", model="openai/gpt-oss-20b", tokens_used=300)
+
+    with pytest.raises(RateLimitExceededError):
+        gw.check_rate_limits("u3", provider="groq")
+
+    # Unused cloud providers remain unaffected
+    gw.check_rate_limits("u3", provider="openrouter")
+    gw.check_rate_limits("u3", provider="watsonx")
+
+    # Local Ollama ignores cloud token budget (10,000 tokens still allowed under 500 token cloud cap)
+    repo.record_agent_usage(db, session_id="u4", provider="ollama", model="qwen2.5:7b", tokens_used=10_000)
+    gw.check_rate_limits("u3", provider="ollama")
+
+
+def test_gateway_execute_skips_budget_exhausted_primary_to_fallback(db):
+    cfg = Settings(
+        llm_provider="groq",
+        llm_model="qwen/qwen3.8-27b",
+        groq_api_key="gsk_fake_key",
+        watsonx_api_key="wx_fake_key",
+        watsonx_project_id="proj-1",
+        agent_max_requests_per_user_per_hour=20,
+        agent_max_requests_per_day_global=50,
+        agent_global_daily_token_budget=500,
+    )
+    repo.record_agent_usage(db, session_id="u1", provider="groq", model="qwen/qwen3.8-27b", tokens_used=600)
+
+    wx_model = MagicMock(name="wx_model")
+    mock_factory = MagicMock()
+    mock_factory.default_model_for.side_effect = (
+        lambda p: "ibm/granite-4-h-small" if p == "watsonx" else "qwen/qwen3.8-27b"
+    )
+    mock_factory.is_provider_configured.side_effect = lambda p, _cfg: p in ("groq", "watsonx")
+    mock_factory.create_chat_model.side_effect = lambda p, _m, _cfg: wx_model
+
+    gw = LLMGateway(db, app_settings=cfg, factory=mock_factory, sleep_fn=lambda _: None)
+    seen_providers: list[str] = []
+
+    def fn(_chat, prov, _model):
+        seen_providers.append(prov)
+        return "watsonx-ok", 250
+
+    res = gw.execute(fn, session_id="u2", base_backoff_sec=0.0)
+    assert res.provider == "watsonx"
+    assert res.value == "watsonx-ok"
+    assert seen_providers == ["watsonx"]

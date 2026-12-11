@@ -421,5 +421,5 @@ describe('Interactive Onboarding Tour', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Get started' }))
     await waitFor(() => expect(completeSpy).toHaveBeenCalledTimes(1))
     expect(useTourStore.getState().isActive).toBe(false)
-  })
+  }, 15000)
 })

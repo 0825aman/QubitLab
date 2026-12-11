@@ -331,3 +331,49 @@ def test_project_scoping_chat_isolation_and_cascade_deletions(monkeypatch):
         assert client_a.get(f"/api/v1/circuit/{c2['circuit_id']}", headers=headers_a).status_code == 404
         remaining = client_a.get("/api/v1/projects", headers=headers_a).json()
         assert [p["project_id"] for p in remaining] == [p1["project_id"]]
+
+
+def test_join_as_guest_creates_isolated_dashboard_session():
+    with TestClient(app) as guest_a, TestClient(app) as guest_b:
+        providers = guest_a.get("/api/v1/auth/providers")
+        assert providers.status_code == 200
+        assert providers.json()["guest_enabled"] is True
+
+        res_a = guest_a.post("/api/v1/auth/guest")
+        assert res_a.status_code == 200
+        data_a = res_a.json()
+        assert data_a["authenticated"] is True
+        assert data_a["user"]["auth_provider"] == "guest"
+        assert data_a["user"]["full_name"] == "Guest"
+        assert data_a["user"]["is_email_verified"] is True
+        assert data_a["user"]["has_completed_onboarding"] is True
+
+        me_a = guest_a.get("/api/v1/auth/me")
+        assert me_a.status_code == 200
+        assert me_a.json()["user"]["user_id"] == data_a["user"]["user_id"]
+
+        # Guest cannot use email password login endpoint
+        bad_pw = guest_a.post(
+            "/api/v1/auth/login",
+            json={"email": data_a["user"]["email"], "password": "Password1"},
+        )
+        assert bad_pw.status_code == 401
+
+        # Guest A creates an isolated project & circuit in one session
+        proj_a = guest_a.post("/api/v1/projects", json={"name": "Guest Sandbox"}).json()
+        circ_a = guest_a.post(
+            "/api/v1/circuit",
+            json={"name": "Guest Bell", "num_qubits": 2, "project_id": proj_a["project_id"]},
+        )
+        assert circ_a.status_code == 201
+
+        # Guest B receives a separate isolated workspace and cannot access Guest A's project
+        res_b = guest_b.post("/api/v1/auth/guest")
+        assert res_b.status_code == 200
+        assert res_b.json()["user"]["user_id"] != data_a["user"]["user_id"]
+        assert guest_b.get("/api/v1/projects").json() == []
+        assert guest_b.get(f"/api/v1/projects/{proj_a['project_id']}").status_code == 403
+
+        # Signing out revokes the guest session
+        assert guest_a.post("/api/v1/auth/logout").status_code == 200
+        assert guest_a.get("/api/v1/auth/me").status_code == 401

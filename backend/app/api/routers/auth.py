@@ -7,6 +7,7 @@ Endpoints:
   POST /api/v1/auth/verify-email         Verify email via 6-digit OTP or verification token & sign in
   POST /api/v1/auth/resend-verification  Resend email verification code/link
   POST /api/v1/auth/login                Authenticate verified user with email + password
+  POST /api/v1/auth/guest                Create a one-click isolated guest session
   POST /api/v1/auth/logout               Revoke server session & clear session cookie
   GET  /api/v1/auth/me                   Return current authenticated user profile
   POST /api/v1/auth/onboarding/complete  Mark interactive onboarding tour completed
@@ -65,6 +66,7 @@ _GOOGLE_USERINFO_URL = "https://openidconnect.googleapis.com/v1/userinfo"
 class AuthProvidersResponse(BaseModel):
     email_password: bool = True
     google_enabled: bool
+    guest_enabled: bool = True
     smtp_configured: bool
     verification_required: bool = True
 
@@ -287,6 +289,7 @@ def get_auth_providers() -> AuthProvidersResponse:
     return AuthProvidersResponse(
         email_password=True,
         google_enabled=settings.google_oauth_enabled,
+        guest_enabled=True,
         smtp_configured=settings.smtp_configured,
         verification_required=True,
     )
@@ -311,6 +314,8 @@ def register_account(
     try:
         email = normalize_email(body.email)
         validate_password_strength(body.password)
+        if email.endswith("@guest.qubitlab.local"):
+            raise ValueError("Reserved guest email domain.")
     except ValueError as exc:
         raise HTTPException(
             status_code=422,
@@ -507,6 +512,14 @@ def login_with_email(
                 "message": "This email is registered with Google Sign-In. Use Continue with Google.",
             },
         )
+    if user.auth_provider == "guest" and not user.password_hash:
+        raise HTTPException(
+            status_code=401,
+            detail={
+                "error": "INVALID_CREDENTIALS",
+                "message": "Invalid email or password.",
+            },
+        )
 
     if not verify_password(body.password, user.password_hash):
         raise HTTPException(
@@ -528,6 +541,18 @@ def login_with_email(
         )
 
     logger.info("auth.login_success", user_id=user.user_id, auth_provider="email")
+    return _issue_session_response(db, user=user, request=request, response=response)
+
+
+@router.post("/guest", response_model=AuthSessionResponse)
+def join_as_guest(
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+) -> AuthSessionResponse:
+    """Create an isolated one-click guest session and enter the dashboard immediately."""
+    user = repo.create_guest_user(db)
+    logger.info("auth.guest_session_created", user_id=user.user_id)
     return _issue_session_response(db, user=user, request=request, response=response)
 
 

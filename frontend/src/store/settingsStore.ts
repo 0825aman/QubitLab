@@ -4,6 +4,7 @@
 import { create } from 'zustand'
 import type { LLMHealthCheck, PublicSettings } from '../types/agent'
 import * as agentApi from '../api/agentApi'
+import { useAgentStore } from './agentStore'
 
 interface SettingsState {
   settings: PublicSettings | null
@@ -45,6 +46,9 @@ export const useSettingsStore = create<SettingsState>((set) => ({
     try {
       const settings = await agentApi.updateLLMSettings(provider, model)
       set({ settings, isUpdatingLLM: false })
+      if (useAgentStore.getState().isQuotaExceeded) {
+        useAgentStore.getState().clearError()
+      }
     } catch (err) {
       set({
         isUpdatingLLM: false,
@@ -59,6 +63,9 @@ export const useSettingsStore = create<SettingsState>((set) => ({
     try {
       const settings = await agentApi.resetLLMSettings()
       set({ settings, isUpdatingLLM: false })
+      if (useAgentStore.getState().isQuotaExceeded) {
+        useAgentStore.getState().clearError()
+      }
     } catch (err) {
       set({
         isUpdatingLLM: false,

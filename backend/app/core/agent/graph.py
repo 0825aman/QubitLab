@@ -12,7 +12,6 @@ Extends the provider-agnostic LangGraph `StateGraph` with:
 from __future__ import annotations
 
 import json
-import operator
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -54,6 +53,10 @@ class _TurnResetList(list):
     """Marker list instructing `_turn_messages_reducer` to reset turn messages."""
 
 
+class _TurnResetInt(int):
+    """Marker integer instructing `_turn_tokens_reducer` to reset turn tokens."""
+
+
 def _turn_messages_reducer(
     existing: list[BaseMessage],
     update: list[BaseMessage],
@@ -72,6 +75,12 @@ def _turn_records_reducer(
     return list(existing) + list(update)
 
 
+def _turn_tokens_reducer(existing: int, update: int) -> int:
+    if isinstance(update, _TurnResetInt):
+        return int(update)
+    return int(existing or 0) + int(update or 0)
+
+
 class AgentGraphState(TypedDict):
     circuit_id: str
     user_message: str
@@ -83,7 +92,7 @@ class AgentGraphState(TypedDict):
     turn_messages: Annotated[list[BaseMessage], _turn_messages_reducer]
     tool_call_count: int
     tool_records: Annotated[list[dict[str, Any]], _turn_records_reducer]
-    tokens_used: Annotated[int, operator.add]
+    tokens_used: Annotated[int, _turn_tokens_reducer]
     simulation_triggered: bool
     final_response: str
 
@@ -342,7 +351,7 @@ class QubitLabAgentGraph:
             "turn_messages": _TurnResetList([HumanMessage(content=state["user_message"])]),
             "tool_call_count": 0,
             "tool_records": _TurnResetList([]),
-            "tokens_used": 0,
+            "tokens_used": _TurnResetInt(0),
             "simulation_triggered": False,
             "final_response": "",
         }

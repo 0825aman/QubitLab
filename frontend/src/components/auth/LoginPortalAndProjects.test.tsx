@@ -228,4 +228,41 @@ describe('Login Portal, Email Verification, Google OAuth & Create Project Tab', 
       expect(delProjSpy).toHaveBeenCalledWith('proj-1')
     })
   })
+
+  it('supports one-click Join as a guest directly into the dashboard', async () => {
+    vi.spyOn(authApi, 'getAuthProviders').mockResolvedValue({
+      email_password: true,
+      google_enabled: true,
+      guest_enabled: true,
+      smtp_configured: false,
+      verification_required: true,
+    })
+    vi.spyOn(authApi, 'getCurrentUser').mockRejectedValue(new Error('AUTH_REQUIRED'))
+
+    const guestSpy = vi.spyOn(authApi, 'joinAsGuest').mockResolvedValue({
+      authenticated: true,
+      session_id: 'sess_guest_1',
+      expires_at: '2026-12-19T00:00:00Z',
+      user: {
+        user_id: 'usr_guest_1',
+        email: 'guest-abc123@guest.qubitlab.local',
+        full_name: 'Guest',
+        auth_provider: 'guest',
+        is_email_verified: true,
+        has_completed_onboarding: true,
+        created_at: '2026-12-12T00:00:00Z',
+      },
+    })
+    vi.spyOn(projectsApi, 'listProjects').mockResolvedValue([])
+
+    render(<WorkspaceLayout />)
+
+    const guestBtn = await screen.findByRole('button', { name: 'Join as a guest' })
+    fireEvent.click(guestBtn)
+
+    await waitFor(() => expect(guestSpy).toHaveBeenCalledTimes(1))
+    expect(await screen.findByRole('button', { name: 'Create Project' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Sign Out' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: /Welcome to QubitLab/i })).not.toBeInTheDocument()
+  })
 })

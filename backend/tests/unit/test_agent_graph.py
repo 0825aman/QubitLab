@@ -264,3 +264,30 @@ def test_recursion_limit_scales_with_max_tool_calls_and_defers_sim_after_staging
     import json as _json
     sim_out = _json.loads(tools["simulate_circuit"].invoke({"circuit_id": bell_circuit.circuit_id}))
     assert sim_out["status"] == "deferred_until_approval"
+
+
+def test_tokens_used_resets_per_turn_with_persistent_checkpointer(db, bell_circuit, tmp_path):
+    from langgraph.checkpoint.sqlite import SqliteSaver
+
+    checkpoint_db = tmp_path / "agent_tokens_cp.db"
+    turn1_model = _ScriptedModel([
+        AIMessage(content="Turn one response", usage_metadata={"input_tokens": 800, "output_tokens": 400, "total_tokens": 1200}),
+    ])
+    turn2_model = _ScriptedModel([
+        AIMessage(content="Turn two response", usage_metadata={"input_tokens": 250, "output_tokens": 100, "total_tokens": 350}),
+    ])
+
+    with SqliteSaver.from_conn_string(str(checkpoint_db)) as cp:
+        s1 = QubitLabAgentGraph(db, turn1_model).run(  # type: ignore[arg-type]
+            circuit_id=bell_circuit.circuit_id,
+            user_message="First question",
+            checkpointer=cp,
+        )
+        assert s1["tokens_used"] == 1200
+
+        s2 = QubitLabAgentGraph(db, turn2_model).run(  # type: ignore[arg-type]
+            circuit_id=bell_circuit.circuit_id,
+            user_message="Second question",
+            checkpointer=cp,
+        )
+        assert s2["tokens_used"] == 350

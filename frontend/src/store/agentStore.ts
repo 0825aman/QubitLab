@@ -26,6 +26,8 @@ interface AgentState {
   isLoading: boolean
   isLoadingHistory: boolean
   error: string | null
+  errorProvider: string | null
+  errorModel: string | null
   isQuotaExceeded: boolean
 
   // Phase 5 live activity, approvals, and execution traceability
@@ -64,6 +66,8 @@ export const useAgentStore = create<AgentState>((set, get) => ({
   isLoading: false,
   isLoadingHistory: false,
   error: null,
+  errorProvider: null,
+  errorModel: null,
   isQuotaExceeded: false,
 
   activityEvents: [],
@@ -130,6 +134,8 @@ export const useAgentStore = create<AgentState>((set, get) => ({
       messages: [...s.messages, optimisticUserMsg],
       isLoading: true,
       error: null,
+      errorProvider: null,
+      errorModel: null,
       approvalError: null,
       isQuotaExceeded: false,
       activeCircuitId: circuitId,
@@ -198,6 +204,8 @@ export const useAgentStore = create<AgentState>((set, get) => ({
       set({
         isLoading: false,
         isQuotaExceeded: isQuota,
+        errorProvider: err instanceof AgentApiError ? (err.provider ?? null) : null,
+        errorModel: err instanceof AgentApiError ? (err.model ?? null) : null,
         error: err instanceof Error ? err.message : 'Agent request failed',
       })
       get().loadPhase5State(circuitId).catch(() => {})
@@ -205,7 +213,7 @@ export const useAgentStore = create<AgentState>((set, get) => ({
   },
 
   clearHistory: async (circuitId) => {
-    set({ error: null, isQuotaExceeded: false })
+    set({ error: null, errorProvider: null, errorModel: null, isQuotaExceeded: false })
     try {
       await agentApi.clearAgentHistory(circuitId)
       set({ messages: [] })
@@ -316,7 +324,7 @@ export const useAgentStore = create<AgentState>((set, get) => ({
       }
     }),
 
-  clearError: () => set({ error: null, isQuotaExceeded: false }),
+  clearError: () => set({ error: null, errorProvider: null, errorModel: null, isQuotaExceeded: false }),
   clearApprovalError: () => set({ approvalError: null }),
 
   reset: () =>
@@ -326,6 +334,8 @@ export const useAgentStore = create<AgentState>((set, get) => ({
       isLoading: false,
       isLoadingHistory: false,
       error: null,
+      errorProvider: null,
+      errorModel: null,
       isQuotaExceeded: false,
       activityEvents: [],
       pendingApprovals: [],

@@ -27,6 +27,7 @@ export default function LoginPortal() {
     error,
     isSubmitting,
     login,
+    joinAsGuest,
     register,
     verifyEmail,
     resendVerification,
@@ -82,6 +83,15 @@ export default function LoginPortal() {
       return
     }
     window.location.assign(getGoogleLoginUrl())
+  }
+
+  const handleGuestJoin = async () => {
+    setOauthNote(null)
+    try {
+      await joinAsGuest()
+    } catch {
+      // handled in authStore
+    }
   }
 
   return (
@@ -461,6 +471,22 @@ export default function LoginPortal() {
                         {isSubmitting ? 'Creating account…' : 'Create Account & Send Verification'}
                       </button>
                     </form>
+                  )}
+
+                  {providers?.guest_enabled !== false && (
+                    <div className="pt-3 border-t border-ql-border space-y-2">
+                      <button
+                        type="button"
+                        onClick={handleGuestJoin}
+                        disabled={isSubmitting}
+                        className="w-full h-10 px-4 rounded border border-ql-border bg-ql-bg hover:bg-ql-surface-2 text-xs font-medium text-ql-text flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
+                      >
+                        <span>{isSubmitting ? 'Entering dashboard…' : 'Join as a guest'}</span>
+                      </button>
+                      <p className="text-[11px] text-center text-ql-text-muted">
+                        One-click access to enter the dashboard immediately in an isolated guest workspace.
+                      </p>
+                    </div>
                   )}
                 </>
               )}

@@ -267,7 +267,13 @@ async def agent_chat(
     except RateLimitExceededError as exc:
         raise HTTPException(
             status_code=429,
-            detail={"error": "QUOTA_EXCEEDED", "code": exc.code, "message": exc.message},
+            detail={
+                "error": "QUOTA_EXCEEDED",
+                "code": exc.code,
+                "message": exc.message,
+                "provider": active_provider,
+                "model": active_model,
+            },
         ) from exc
     except GatewayUnavailableError as exc:
         status_code = 429 if exc.code == "quota_exceeded" else 503
@@ -277,6 +283,8 @@ async def agent_chat(
                 "error": "QUOTA_EXCEEDED" if exc.code == "quota_exceeded" else "LLM_UNAVAILABLE",
                 "code": exc.code,
                 "message": exc.message,
+                "provider": active_provider,
+                "model": active_model,
             },
         ) from exc
 

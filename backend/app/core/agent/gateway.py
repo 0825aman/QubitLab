@@ -147,23 +147,26 @@ class LLMGateway:
         self._factory = factory
         self._sleep = sleep_fn
 
-    def check_rate_limits(self, session_id: str) -> None:
-        """Verify per-user hourly limit and global daily request/token budgets."""
+    def check_rate_limits(self, session_id: str, provider: Optional[str] = None) -> None:
+        """Verify per-user hourly limit and per-provider daily request/token budgets."""
         now = _utcnow()
         one_hour_ago = now - timedelta(hours=1)
         utc_day_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        active_provider = (provider or self._settings.llm_provider).lower().strip()
 
         user_count = repo.count_user_requests_since(self._db, session_id, one_hour_ago)
         if user_count >= self._settings.agent_max_requests_per_user_per_hour:
             raise RateLimitExceededError("user_rate_limit_exceeded", GRACEFUL_QUOTA_MESSAGE)
 
-        global_count = repo.count_global_requests_since(self._db, utc_day_start)
-        if global_count >= self._settings.agent_max_requests_per_day_global:
+        provider_count = repo.count_provider_requests_since(self._db, active_provider, utc_day_start)
+        if provider_count >= self._settings.agent_max_requests_per_day_global:
             raise RateLimitExceededError("global_daily_limit_exceeded", GRACEFUL_QUOTA_MESSAGE)
 
-        global_tokens = repo.sum_global_tokens_since(self._db, utc_day_start)
-        if global_tokens >= self._settings.agent_global_daily_token_budget:
-            raise RateLimitExceededError("global_token_budget_exceeded", GRACEFUL_QUOTA_MESSAGE)
+        # Local Ollama runs on localhost hardware with no external cloud token quota.
+        if active_provider != "ollama":
+            provider_tokens = repo.sum_provider_tokens_since(self._db, active_provider, utc_day_start)
+            if provider_tokens >= self._settings.agent_global_daily_token_budget:
+                raise RateLimitExceededError("global_token_budget_exceeded", GRACEFUL_QUOTA_MESSAGE)
 
     def get_candidate_providers(self) -> list[tuple[str, str]]:
         """
@@ -207,9 +210,34 @@ class LLMGateway:
         if not self._settings.agent_enabled:
             raise GatewayUnavailableError("unavailable", GRACEFUL_UNAVAILABLE_MESSAGE)
 
-        self.check_rate_limits(session_id)
+        raw_candidates = self.get_candidate_providers()
+        primary_provider = raw_candidates[0][0]
+        checked_providers: dict[str, Optional[RateLimitExceededError]] = {}
+        last_rate_limit_exc: Optional[RateLimitExceededError] = None
+        candidates: list[tuple[str, str]] = []
 
-        candidates = self.get_candidate_providers()
+        for cand_provider, cand_model in raw_candidates:
+            if cand_provider not in checked_providers:
+                try:
+                    if cand_provider == primary_provider:
+                        self.check_rate_limits(session_id)
+                    else:
+                        self.check_rate_limits(session_id, provider=cand_provider)
+                    checked_providers[cand_provider] = None
+                except RateLimitExceededError as exc:
+                    if exc.code == "user_rate_limit_exceeded":
+                        raise
+                    checked_providers[cand_provider] = exc
+                    last_rate_limit_exc = exc
+
+            if checked_providers[cand_provider] is None:
+                candidates.append((cand_provider, cand_model))
+
+        if not candidates:
+            if last_rate_limit_exc is not None:
+                raise last_rate_limit_exc
+            raise RateLimitExceededError("global_daily_limit_exceeded", GRACEFUL_QUOTA_MESSAGE)
+
         saw_quota_error = False
         last_error: Optional[Exception] = None
 

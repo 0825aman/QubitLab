@@ -223,4 +223,47 @@ describe('Phase 4 AgentChat & SettingsPanel', () => {
     fireEvent.click(copyButtons[0])
     expect(screen.getByRole('button', { name: 'Copied ✓' })).toBeInTheDocument()
   })
+
+  it('shows provider context on quota error and clears stale quota alert when switching LLM', async () => {
+    vi.spyOn(agentApi, 'getAgentHistory').mockResolvedValue({
+      circuit_id: 'c-123',
+      thread_id: 'circuit_c-123',
+      messages: [],
+    })
+    vi.spyOn(agentApi, 'sendAgentMessage').mockRejectedValue(
+      new agentApi.AgentApiError(
+        'AI assistance is temporarily unavailable. The request quota has been reached.',
+        429,
+        'global_token_budget_exceeded',
+        'groq',
+        'qwen/qwen3.8-27b',
+      ),
+    )
+    vi.spyOn(agentApi, 'updateLLMSettings').mockResolvedValue({
+      llm_provider: 'openrouter',
+      llm_model: 'qwen/qwen-2.5-72b-instruct',
+      agent_enabled: true,
+      auto_simulate_threshold: 5,
+      simulation_debounce_ms: 500,
+      configured_providers: ['groq', 'openrouter'],
+      max_requests_per_user_per_hour: 10,
+      max_requests_per_day_global: 50,
+    })
+
+    render(<AgentChat />)
+
+    const input = await screen.findByLabelText('Ask AI agent')
+    fireEvent.change(input, { target: { value: 'Hello' } })
+    fireEvent.click(screen.getByRole('button', { name: /send/i }))
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('[groq · qwen/qwen3.8-27b]')
+    expect(alert).toHaveTextContent(/request quota has been reached/i)
+
+    await useSettingsStore.getState().updateLLM('openrouter', 'qwen/qwen-2.5-72b-instruct')
+
+    await waitFor(() => {
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+  })
 })

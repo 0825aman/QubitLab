@@ -119,7 +119,8 @@ export default function ProjectsView() {
         <div className="flex flex-wrap items-end justify-between gap-4 border-b border-ql-border pb-5">
           <div>
             <div className="text-xs font-semibold uppercase tracking-wider text-ql-text-muted">
-              Account Workspace · {user?.email}
+              Account Workspace ·{' '}
+              {user?.auth_provider === 'guest' ? 'Temporary guest session' : user?.email}
             </div>
             <h1 className="text-2xl sm:text-3xl font-normal text-ql-text mt-1">
               Create Project &amp; Saved History

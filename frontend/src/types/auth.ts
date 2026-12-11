@@ -1,6 +1,7 @@
 export interface AuthProviders {
   email_password: boolean
   google_enabled: boolean
+  guest_enabled?: boolean
   smtp_configured: boolean
   verification_required: boolean
 }

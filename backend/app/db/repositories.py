@@ -898,6 +898,32 @@ def sum_global_tokens_since(db: Session, since: datetime) -> int:
     )
 
 
+def count_provider_requests_since(db: Session, provider: str, since: datetime) -> int:
+    return int(
+        db.query(func.count(AgentRateLimitModel.id))
+        .filter(
+            AgentRateLimitModel.provider == provider.lower().strip(),
+            AgentRateLimitModel.status == "success",
+            AgentRateLimitModel.created_at >= since,
+        )
+        .scalar()
+        or 0
+    )
+
+
+def sum_provider_tokens_since(db: Session, provider: str, since: datetime) -> int:
+    return int(
+        db.query(func.coalesce(func.sum(AgentRateLimitModel.tokens_used), 0))
+        .filter(
+            AgentRateLimitModel.provider == provider.lower().strip(),
+            AgentRateLimitModel.status == "success",
+            AgentRateLimitModel.created_at >= since,
+        )
+        .scalar()
+        or 0
+    )
+
+
 # ── Phase 5: Agent executions, live activity events & human approvals ─────────
 
 def create_agent_execution(
@@ -1317,6 +1343,19 @@ def create_user(
     db.commit()
     db.refresh(user)
     return user
+
+
+def create_guest_user(db: Session) -> UserModel:
+    """Create an isolated temporary guest account with immediate dashboard access."""
+    return create_user(
+        db,
+        email=f"guest-{uuid.uuid4().hex[:12]}@guest.qubitlab.local",
+        full_name="Guest",
+        password_hash=None,
+        auth_provider="guest",
+        is_email_verified=True,
+        has_completed_onboarding=True,
+    )
 
 
 def get_user_by_id(db: Session, user_id: str) -> Optional[UserModel]:

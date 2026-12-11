@@ -21,6 +21,7 @@ interface AuthState {
   verifyEmail: (payload: { email?: string; code?: string; token?: string }) => Promise<void>
   resendVerification: (email: string) => Promise<void>
   login: (email: string, password: string) => Promise<void>
+  joinAsGuest: () => Promise<void>
   logout: () => Promise<void>
   completeOnboarding: () => Promise<void>
   setPendingVerificationEmail: (email: string | null) => void
@@ -189,6 +190,27 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           error: err instanceof Error ? err.message : 'Sign in failed.',
         })
       }
+      throw err
+    }
+  },
+
+  joinAsGuest: async () => {
+    set({ isSubmitting: true, error: null, infoMessage: null })
+    try {
+      const res = await authApi.joinAsGuest()
+      set({
+        status: 'authenticated',
+        user: res.user,
+        pendingVerificationEmail: null,
+        devVerificationCode: null,
+        error: null,
+        isSubmitting: false,
+      })
+    } catch (err) {
+      set({
+        isSubmitting: false,
+        error: err instanceof Error ? err.message : 'Unable to start guest session.',
+      })
       throw err
     }
   },

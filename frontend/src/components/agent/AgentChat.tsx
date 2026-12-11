@@ -29,6 +29,8 @@ export default function AgentChat() {
     isLoading,
     isLoadingHistory,
     error,
+    errorProvider,
+    errorModel,
     isQuotaExceeded,
     pendingApprovals,
     lastReasoningSummary,
@@ -319,6 +321,15 @@ export default function AgentChat() {
           }`}
         >
           <span className="truncate" title={error}>
+            {isQuotaExceeded && (errorProvider || settings?.llm_provider) && (
+              <span className="font-mono font-semibold mr-1.5">
+                [{errorProvider ?? settings?.llm_provider}
+                {(errorModel ?? settings?.llm_model)
+                  ? ` · ${errorModel ?? settings?.llm_model}`
+                  : ''}
+                ]
+              </span>
+            )}
             {error}
           </span>
           <div className="flex items-center gap-2 shrink-0">

@@ -111,6 +111,15 @@ export async function loginWithEmail(payload: {
   return res.json() as Promise<AuthSessionResponse>
 }
 
+export async function joinAsGuest(): Promise<AuthSessionResponse> {
+  const res = await fetch(`${BASE}/guest`, {
+    method: 'POST',
+    credentials: 'include',
+  })
+  if (!res.ok) return parseError(res)
+  return res.json() as Promise<AuthSessionResponse>
+}
+
 export async function logout(): Promise<void> {
   await fetch(`${BASE}/logout`, {
     method: 'POST',
