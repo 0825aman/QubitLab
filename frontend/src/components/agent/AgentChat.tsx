@@ -139,7 +139,10 @@ export default function AgentChat() {
     <div className="flex flex-col h-full bg-ql-bg overflow-hidden">
       {/* Header strip */}
       <div className="flex flex-wrap items-center justify-between gap-1.5 px-2.5 sm:px-3 py-1.5 border-b border-ql-border bg-ql-surface shrink-0">
-        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
+        <div
+          data-tour="agent-token-management"
+          className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0"
+        >
           <span className="text-xs font-semibold text-ql-text">AI Agent</span>
           {activeProjectDetail && (
             <span

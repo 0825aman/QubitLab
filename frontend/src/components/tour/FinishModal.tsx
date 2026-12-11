@@ -59,15 +59,25 @@ export default function FinishModal({ totalSteps, onBack, onFinish }: FinishModa
           </div>
         </div>
 
-        <div className="space-y-2">
-          <h2 id="tour-finish-title" className="text-xl font-semibold text-ql-text">
-            You are all set to build in QubitLab
+        <div className="space-y-2.5">
+          <h2 id="tour-finish-title" className="text-xl font-semibold text-ql-text tracking-tight">
+            Be ready for agentic quantum computing
           </h2>
           <p id="tour-finish-desc" className="text-xs text-ql-text-muted leading-relaxed">
-            Recap: create isolated projects in Create Project, compose and simulate circuits with
-            Qiskit &amp; 3D Bloch spheres, verify edits via AI Agent approvals, and replay this tour
-            anytime from Settings or the top bar.
+            Create project-isolated circuits, simulate deterministic quantum states in Qiskit with
+            3D Bloch inspection, review agent edits under six enforced guardrails, and track token
+            quotas live across providers.
           </p>
+        </div>
+
+        <div className="pt-3 border-t border-ql-border flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs">
+          <span className="text-ql-text-muted">
+            Developed by{' '}
+            <span className="font-medium text-ql-text">Aman Shrivastava</span>
+          </span>
+          <span className="font-mono text-[11px] text-ql-text-muted/85">
+            AI Engineer and Researcher
+          </span>
         </div>
 
         <div className="flex items-center justify-between gap-2 pt-1">

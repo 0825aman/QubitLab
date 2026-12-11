@@ -77,6 +77,11 @@ describe('Login Portal, Email Verification, Google OAuth & Create Project Tab', 
 
     // Upfront Login Portal appears instead of Composer
     expect(await screen.findByRole('heading', { name: 'Sign in to QubitLab' })).toBeInTheDocument()
+    expect(
+      screen.getByText(/An agentic quantum computing platform for designing, simulating/i),
+    ).toBeInTheDocument()
+    expect(screen.getByText(/Aman Shrivastava/i)).toBeInTheDocument()
+    expect(screen.getByText(/AI Engineer and Researcher/i)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Continue with Google' })).toBeInTheDocument()
     expect(screen.queryByText(/Account Workspace & Project History/i)).not.toBeInTheDocument()
     expect(screen.queryByText(/6-digit OTP & one-click verification link/i)).not.toBeInTheDocument()

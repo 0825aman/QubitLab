@@ -224,6 +224,16 @@ export const TOUR_STEPS: TourStep[] = [
     before: () => prepareStepUI('composer', { bottomPanel: true, bottomTab: 'agent' }),
   },
   {
+    id: 'ai-token-management',
+    kind: 'spotlight',
+    title: 'Token Management & Provider Quotas',
+    description:
+      'Track daily tokens exhausted out of each provider’s limit right from the AI Agent bar. Select the active provider pill or quota badge to inspect per-model token consumption and switch providers before hitting a limit.',
+    target: '[data-tour="agent-token-management"]',
+    placement: 'top',
+    before: () => prepareStepUI('composer', { bottomPanel: true, bottomTab: 'agent' }),
+  },
+  {
     id: 'history-export',
     kind: 'spotlight',
     title: 'History & Diff + Export',
@@ -264,12 +274,22 @@ export const TOUR_STEPS: TourStep[] = [
     before: () => prepareStepUI('learn', { settings: true }),
   },
   {
+    id: 'ai-guardrails',
+    kind: 'spotlight',
+    title: 'AI / LLM Guardrails & Safety Policies',
+    description:
+      'Six backend guardrails protect every workflow turn: Prompt Injection Block, Secret DLP Redaction, Cross-Circuit Isolation, Approval Gate, Physics Grounding, and XSS/Markdown Guard. Click any (i) button to inspect how it works in QubitLab.',
+    target: '[data-tour="ai-guardrails"]',
+    placement: 'top',
+    before: () => prepareStepUI('learn', { settings: true }),
+  },
+  {
     id: 'finish',
     kind: 'modal',
     modalVariant: 'finish',
-    title: "You're ready to explore QubitLab",
+    title: 'Be ready for agentic quantum computing',
     description:
-      'Create a project, compose circuits on the canvas or launch a Home starter template, simulate with Qiskit, and replay this tour anytime from Settings or the top bar.',
+      'Create project-isolated circuits, simulate deterministic quantum states in Qiskit, verify guarded AI edits with live token tracking, and revisit this tour anytime from Settings or the top bar.',
     placement: 'center',
     before: () => prepareStepUI('composer'),
   },

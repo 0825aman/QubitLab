@@ -165,8 +165,10 @@ describe('Interactive Onboarding Tour', () => {
     })
 
     expect(
-      await screen.findByRole('heading', { name: /You are all set to build in QubitLab/i }),
+      await screen.findByRole('heading', { name: /Be ready for agentic quantum computing/i }),
     ).toBeInTheDocument()
+    expect(screen.getByText(/Aman Shrivastava/i)).toBeInTheDocument()
+    expect(screen.getByText(/AI Engineer and Researcher/i)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Get started' }))
 
     await waitFor(() => expect(completeSpy).toHaveBeenCalledTimes(1))
@@ -362,7 +364,7 @@ describe('Interactive Onboarding Tour', () => {
     ).toBeInTheDocument()
   })
 
-  it('walks through all 17 steps via TourTooltip buttons with pointer-events-auto active', async () => {
+  it('walks through all steps including token management, guardrails, and closing modal via TourTooltip buttons', async () => {
     vi.spyOn(authApi, 'getCurrentUser').mockResolvedValue({
       authenticated: true,
       session_id: 'sess_walk',
@@ -384,7 +386,7 @@ describe('Interactive Onboarding Tour', () => {
     ).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Start tour' }))
 
-    // Walk every spotlight step (Step 2 through Step 16) clicking Next and verifying pointer-events-auto
+    // Walk every spotlight step (Step 2 through penultimate step) clicking Next and verifying pointer-events-auto
     for (let idx = 1; idx < TOUR_STEPS.length - 1; idx++) {
       const step = TOUR_STEPS[idx]
       expect(await screen.findByText(`Step ${idx + 1} of ${TOUR_STEPS.length}`)).toBeInTheDocument()
@@ -394,15 +396,24 @@ describe('Interactive Onboarding Tour', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Next' }))
     }
 
-    // Lands cleanly on Finish step (Step 17), tests Back -> Step 16 -> Back -> Step 15 (Settings closes) -> Finish
+    // Lands cleanly on Finish step, verifies Aman Shrivastava attribution, Back -> Guardrails -> Settings -> Learn & Docs -> Finish
     expect(
-      await screen.findByRole('heading', { name: /You are all set to build in QubitLab/i }),
+      await screen.findByRole('heading', { name: /Be ready for agentic quantum computing/i }),
     ).toBeInTheDocument()
+    expect(screen.getByText(/Aman Shrivastava/i)).toBeInTheDocument()
+    expect(screen.getByText(/AI Engineer and Researcher/i)).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Back' }))
     expect(
-      await screen.findByRole('heading', { name: 'QubitLab Settings' }),
+      await screen.findByRole('heading', { name: /AI \/ LLM Guardrails & Safety Policies/i }),
     ).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'QubitLab Settings' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+    expect(
+      await screen.findByRole('heading', { name: /Settings, LLM Model Cards & Replay/i }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'QubitLab Settings' })).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Back' }))
     expect(
@@ -410,12 +421,14 @@ describe('Interactive Onboarding Tour', () => {
     ).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'QubitLab Settings' })).not.toBeInTheDocument()
 
-    // Advance back through Settings -> Finish and complete
+    // Advance back through Settings -> Guardrails -> Finish and complete
     fireEvent.click(screen.getByRole('button', { name: 'Next' }))
-    expect(await screen.findByText(`Step 16 of ${TOUR_STEPS.length}`)).toBeInTheDocument()
+    expect(await screen.findByText(`Step 17 of ${TOUR_STEPS.length}`)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    expect(await screen.findByText(`Step 18 of ${TOUR_STEPS.length}`)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Next' }))
     expect(
-      await screen.findByRole('heading', { name: /You are all set to build in QubitLab/i }),
+      await screen.findByRole('heading', { name: /Be ready for agentic quantum computing/i }),
     ).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Get started' }))

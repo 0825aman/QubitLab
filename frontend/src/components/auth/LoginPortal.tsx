@@ -157,14 +157,30 @@ export default function LoginPortal() {
       <main className="flex-1 flex items-center justify-center p-3 sm:p-8">
         <div className="w-full max-w-4xl grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-center">
           {/* Left Hero Column */}
-          <section className="lg:col-span-6 space-y-3 sm:space-y-5">
-            <h1 className="text-2xl sm:text-4xl font-normal tracking-tight text-ql-text">
-              Sign in to QubitLab
-            </h1>
+          <section className="lg:col-span-6 space-y-3 sm:space-y-4">
+            <div className="space-y-2.5">
+              <h1 className="text-2xl sm:text-4xl font-normal tracking-tight text-ql-text">
+                Sign in to QubitLab
+              </h1>
+              <p className="text-sm sm:text-base text-ql-text leading-relaxed font-normal">
+                An agentic quantum computing platform for designing, simulating, and verifying
+                multi-qubit circuits through tool-grounded LangGraph workflows and deterministic
+                Qiskit execution.
+              </p>
+            </div>
             <p className="text-xs sm:text-sm text-ql-text-muted leading-relaxed">
-              Keep every quantum project, multi-qubit circuit revision, deterministic Qiskit
-              simulation, and AI Agent conversation isolated and saved inside its own project workspace.
+              Every quantum project, circuit revision, statevector simulation, and guarded AI Agent
+              conversation persists independently inside its own isolated workspace.
             </p>
+            <div className="pt-3.5 border-t border-ql-border/70">
+              <p className="text-xs text-ql-text-muted leading-snug">
+                Developed by{' '}
+                <span className="font-medium text-ql-text">Aman Shrivastava</span>
+                <span className="block font-mono text-[11px] text-ql-text-muted/85 mt-0.5">
+                  AI Engineer and Researcher
+                </span>
+              </p>
+            </div>
           </section>
 
           {/* Right Auth Card */}

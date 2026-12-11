@@ -436,7 +436,10 @@ export default function SettingsPanel({ isOpen, onClose }: Props) {
                 </div>
 
                 {guardrails && (
-                  <div className="bg-ql-bg border border-ql-border rounded p-3 space-y-2.5 text-[11px]">
+                  <div
+                    data-tour="ai-guardrails"
+                    className="bg-ql-bg border border-ql-border rounded p-3 space-y-2.5 text-[11px]"
+                  >
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-semibold text-ql-text">AI / LLM Guardrails</span>
                       <span
@@ -714,6 +717,24 @@ export default function SettingsPanel({ isOpen, onClose }: Props) {
               </div>
             </>
           ) : null}
+
+          {!guardrails && (
+            <div
+              data-tour="ai-guardrails"
+              className="bg-ql-bg border border-ql-border rounded p-3 space-y-1 text-[11px]"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-ql-text">AI / LLM Guardrails</span>
+                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-ql-green/15 text-ql-green">
+                  Backend Policy Active
+                </span>
+              </div>
+              <p className="text-[10px] text-ql-text-muted leading-snug">
+                Prompt-injection blocking, secret DLP redaction, cross-circuit isolation, human
+                approval gating, physics grounding, and XSS sanitization guard every agent turn.
+              </p>
+            </div>
+          )}
 
           {error && (
             <div className="text-[11px] text-ql-red bg-ql-red/10 border border-ql-red/30 rounded px-3 py-2">
