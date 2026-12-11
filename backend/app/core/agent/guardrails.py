@@ -131,7 +131,7 @@ _UNSAFE_LINK_SCHEME_RE = re.compile(
 _EXTERNAL_IMAGE_BEACON_RE = re.compile(r"!\[([^\]]*)\]\((https?://[^)\s]+)\)", re.IGNORECASE)
 
 _FALSE_APPLIED_RE = re.compile(
-    r"\b(?:i\s+have\s+(?:already\s+)?(?:applied|executed|committed|updated|modified|added|removed|deleted|cleared)\s+(?:the\s+|your\s+)?(?:changes?|circuit|gates?|qubits?)|changes?\s+(?:have|has)\s+been\s+(?:applied|saved)\s+to\s+(?:the\s+)?live\s+circuit)\b",
+    r"\b(?:i\s+(?:have|just|'ve)\s+(?:already\s+)?(?:applied|executed|committed|updated|modified|added|removed|deleted|cleared)\s+(?:all\s+)?(?:the\s+|your\s+|an?\s+)?(?:[A-Za-z0-9_†]+\s+)?(?:changes?|circuit|gates?|qubits?)|changes?\s+(?:have|has)\s+been\s+(?:applied|saved)\s+to\s+(?:the\s+)?live\s+circuit)\b",
     re.IGNORECASE,
 )
 _PENDING_CAVEAT_RE = re.compile(

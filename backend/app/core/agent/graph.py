@@ -264,7 +264,6 @@ class QubitLabAgentGraph:
                 proposal_stage=proposal_stage,
                 app_settings=self._settings,
             )
-            )
         )
         self._tool_map: dict[str, BaseTool] = {t.name: t for t in self._tools}
         self._assembler = ContextAssembler(db, token_budget=self._settings.agent_context_token_budget)

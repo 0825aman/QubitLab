@@ -130,6 +130,14 @@ PROVIDER_CATALOG: tuple[dict[str, Any], ...] = (
     },
 )
 
+class ProviderConfigurationError(Exception):
+    """Raised when the requested LLM provider is misconfigured or unsupported."""
+
+
+class ProviderUnavailableError(Exception):
+    """Raised when an LLM provider cannot be reached or fails at runtime."""
+
+
 def redact_secrets(text: str, app_settings: Optional[Settings] = None) -> str:
     """Scrub API keys, internal secrets, JWTs, private keys, and credentials before logging or returning."""
     from app.core.agent.guardrails import redact_sensitive_data
