@@ -333,4 +333,67 @@ describe('Phase 4 AgentChat & SettingsPanel', () => {
     render(<AgentChat />)
     expect(screen.getByText('Guardrails On')).toBeInTheDocument()
   })
+
+  it('renders an info ("i") button on each guardrail in SettingsPanel and toggles explanation details', async () => {
+    vi.spyOn(agentApi, 'getPublicSettings').mockResolvedValue({
+      llm_provider: 'groq',
+      llm_model: 'qwen/qwen3.8-27b',
+      agent_enabled: true,
+      auto_simulate_threshold: 5,
+      simulation_debounce_ms: 500,
+      configured_providers: ['groq'],
+      max_requests_per_user_per_hour: 10,
+      max_requests_per_day_global: 50,
+      guardrails: {
+        enabled: true,
+        prompt_injection_blocking: true,
+        cross_circuit_isolation: true,
+        human_in_the_loop_required: true,
+        secret_dlp_redaction: true,
+        quantum_grounding_checks: true,
+        markdown_xss_sanitization: true,
+        max_output_tokens: 2048,
+        max_tool_calls_per_turn: 5,
+        max_staged_ops_per_turn: 25,
+        max_circuit_qubits: 12,
+        max_circuit_gates: 500,
+        max_circuit_step: 200,
+      },
+    })
+
+    render(<SettingsPanel isOpen={true} onClose={() => {}} />)
+
+    const infoLabels = [
+      'Explain Prompt Injection Block guardrail',
+      'Explain Secret DLP Redaction guardrail',
+      'Explain Cross-Circuit Isolation guardrail',
+      'Explain Approval Gate guardrail',
+      'Explain Physics Grounding guardrail',
+      'Explain XSS / Markdown Guard guardrail',
+    ]
+
+    for (const label of infoLabels) {
+      expect(await screen.findByRole('button', { name: label })).toBeInTheDocument()
+    }
+
+    const injBtn = screen.getByRole('button', { name: 'Explain Prompt Injection Block guardrail' })
+    fireEvent.click(injBtn)
+    expect(screen.getByRole('region', { name: 'Prompt Injection Block details' })).toHaveTextContent(
+      /How it works:/i,
+    )
+    expect(screen.getByRole('region', { name: 'Prompt Injection Block details' })).toHaveTextContent(
+      /Use in QubitLab:/i,
+    )
+
+    // Clicking another guardrail switches the open explanation cleanly
+    const physicsBtn = screen.getByRole('button', { name: 'Explain Physics Grounding guardrail' })
+    fireEvent.click(physicsBtn)
+    expect(screen.getByRole('region', { name: 'Physics Grounding details' })).toHaveTextContent(
+      /Qiskit Aer simulation/i,
+    )
+
+    // Clicking Close closes the explanation box
+    fireEvent.click(screen.getByRole('button', { name: 'Close guardrail explanation' }))
+    expect(screen.queryByRole('region', { name: 'Physics Grounding details' })).not.toBeInTheDocument()
+  })
 })

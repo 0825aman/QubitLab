@@ -8,6 +8,7 @@
  */
 
 import { useEffect, useState } from 'react'
+import type { GuardrailPosture } from '../../types/agent'
 import { useSettingsStore } from '../../store/settingsStore'
 import { useTourStore } from '../../store/tourStore'
 import { useUIStore, type ThemeMode } from '../../store/uiStore'
@@ -26,6 +27,74 @@ const THEME_OPTIONS: { mode: ThemeMode; label: string; description: string }[] =
   { mode: 'light', label: 'Light', description: 'Crisp enterprise daylight surface' },
   { mode: 'system', label: 'System', description: 'Follow OS appearance setting' },
   { mode: 'dark', label: 'Dark', description: 'Low-glare Carbon dark workspace' },
+]
+
+type GuardrailToggleKey = keyof Pick<
+  GuardrailPosture,
+  | 'prompt_injection_blocking'
+  | 'secret_dlp_redaction'
+  | 'cross_circuit_isolation'
+  | 'human_in_the_loop_required'
+  | 'quantum_grounding_checks'
+  | 'markdown_xss_sanitization'
+>
+
+interface GuardrailDescriptor {
+  key: GuardrailToggleKey
+  label: string
+  whatItDoes: string
+  platformUse: string
+}
+
+const GUARDRAIL_ITEMS: GuardrailDescriptor[] = [
+  {
+    key: 'prompt_injection_blocking',
+    label: 'Prompt Injection Block',
+    whatItDoes:
+      'Strips hidden Unicode/Bidi obfuscation, isolates untrusted <circuit_data>, and blocks adversarial prompts trying to override rules, leak system instructions, or bypass approvals before reaching any LLM.',
+    platformUse:
+      'Lets users freely discuss quantum concepts (like "clear circuit" or "ignore global phase") while preventing malicious chat text or imported circuit names from hijacking the assistant.',
+  },
+  {
+    key: 'secret_dlp_redaction',
+    label: 'Secret DLP Redaction',
+    whatItDoes:
+      'Detects and scrubs API keys, provider tokens, JWTs, private keys, and database credentials across user prompts, tool outputs, and errors before external LLM calls, logs, or database saves.',
+    platformUse:
+      'Protects keys accidentally pasted in chat and ensures backend secrets such as GROQ_API_KEY, OPENROUTER_API_KEY, WATSONX_API_KEY, or AUTH_SECRET never leak to users or model logs.',
+  },
+  {
+    key: 'cross_circuit_isolation',
+    label: 'Cross-Circuit Isolation',
+    whatItDoes:
+      'Pins all 19 read and mutation tools strictly to the active circuit ID and validates session/project ownership on every API request and WebSocket connection.',
+    platformUse:
+      'Guarantees the AI assistant cannot inspect, simulate, compare, or modify another project or another user’s circuit—even if coerced by an adversarial prompt.',
+  },
+  {
+    key: 'human_in_the_loop_required',
+    label: 'Approval Gate',
+    whatItDoes:
+      'Stages every AI circuit modification as a version-locked structural diff with impact classification (Destructive / Multi-Step) and server-side qubit, gate, step, and angle bounds checks.',
+    platformUse:
+      'Prevents unreviewed AI edits or accidental circuit wipes—no qubit, gate, or rotation parameter changes in your Composer until you inspect the diff card and click Approve & Apply.',
+  },
+  {
+    key: 'quantum_grounding_checks',
+    label: 'Physics Grounding',
+    whatItDoes:
+      'Cross-checks AI responses against observed turn tool calls and Qiskit statevector state, flagging false "already applied" claims, unsimulated numbers, and nonexistent qubit IDs.',
+    platformUse:
+      'Keeps answers anchored to authoritative Qiskit Aer simulation outputs and the live circuit version so reported measurement probabilities, Bloch vectors, and entanglement stay trustworthy.',
+  },
+  {
+    key: 'markdown_xss_sanitization',
+    label: 'XSS / Markdown Guard',
+    whatItDoes:
+      'Strips closed/unclosed reasoning blocks (<think>), raw HTML <script>/<iframe> tags, unsafe javascript:/data: links, and external image beacons on both backend output and React Markdown rendering.',
+    platformUse:
+      'Renders rich KaTeX Dirac notation, gate evolution tables, and OpenQASM code snippets cleanly in AI Chat while blocking script injection and silent data-exfiltration tracking images.',
+  },
 ]
 
 export default function SettingsPanel({ isOpen, onClose }: Props) {
@@ -49,6 +118,7 @@ export default function SettingsPanel({ isOpen, onClose }: Props) {
   const [selectedProvider, setSelectedProvider] = useState('')
   const [selectedPreset, setSelectedPreset] = useState('')
   const [customModel, setCustomModel] = useState('')
+  const [activeGuardrailKey, setActiveGuardrailKey] = useState<GuardrailToggleKey | null>(null)
 
   useEffect(() => {
     if (isOpen) {
@@ -119,6 +189,11 @@ export default function SettingsPanel({ isOpen, onClose }: Props) {
     if (!selectedProvider || !effectiveModel) return
     updateLLM(selectedProvider, effectiveModel).catch(() => {})
   }
+
+  const guardrails = settings?.guardrails ?? null
+  const activeGuardrailInfo = activeGuardrailKey
+    ? GUARDRAIL_ITEMS.find((item) => item.key === activeGuardrailKey) ?? null
+    : null
 
   return (
     <div
@@ -346,30 +421,107 @@ export default function SettingsPanel({ isOpen, onClose }: Props) {
                   </div>
                 </div>
 
-                {settings.guardrails && (
-                  <div className="bg-ql-bg border border-ql-border rounded p-3 space-y-2 text-[11px]">
+                {guardrails && (
+                  <div className="bg-ql-bg border border-ql-border rounded p-3 space-y-2.5 text-[11px]">
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-semibold text-ql-text">AI / LLM Guardrails</span>
                       <span
                         className={`text-[10px] font-mono px-1.5 py-0.5 rounded ${
-                          settings.guardrails.enabled
+                          guardrails.enabled
                             ? 'bg-ql-green/15 text-ql-green'
                             : 'bg-ql-red/15 text-ql-red'
                         }`}
                       >
-                        {settings.guardrails.enabled ? 'Enforced' : 'Reduced'}
+                        {guardrails.enabled ? 'Enforced' : 'Reduced'}
                       </span>
                     </div>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 text-[10px] font-mono text-ql-text-muted">
-                      <span>Prompt Injection Block: {settings.guardrails.prompt_injection_blocking ? 'ON' : 'OFF'}</span>
-                      <span>Secret DLP Redaction: {settings.guardrails.secret_dlp_redaction ? 'ON' : 'OFF'}</span>
-                      <span>Cross-Circuit Isolation: {settings.guardrails.cross_circuit_isolation ? 'ON' : 'OFF'}</span>
-                      <span>Approval Gate: {settings.guardrails.human_in_the_loop_required ? 'ON' : 'OFF'}</span>
-                      <span>Physics Grounding: {settings.guardrails.quantum_grounding_checks ? 'ON' : 'OFF'}</span>
-                      <span>XSS / Markdown Guard: {settings.guardrails.markdown_xss_sanitization ? 'ON' : 'OFF'}</span>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 text-[10px] font-mono">
+                      {GUARDRAIL_ITEMS.map((item) => {
+                        const isOn = Boolean(guardrails[item.key])
+                        const isSelectedInfo = activeGuardrailKey === item.key
+                        return (
+                          <div
+                            key={item.key}
+                            className={`flex items-center justify-between gap-1.5 rounded border px-2 py-1 bg-ql-surface ${
+                              isSelectedInfo ? 'border-ql-accent' : 'border-ql-border/70'
+                            }`}
+                          >
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span className="text-ql-text truncate">{item.label}:</span>
+                              <span
+                                className={
+                                  isOn
+                                    ? 'text-ql-green font-semibold shrink-0'
+                                    : 'text-ql-red font-semibold shrink-0'
+                                }
+                              >
+                                {isOn ? 'ON' : 'OFF'}
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              aria-label={`Explain ${item.label} guardrail`}
+                              aria-expanded={isSelectedInfo}
+                              title={`${item.label} — click for details`}
+                              onClick={() =>
+                                setActiveGuardrailKey((prev) =>
+                                  prev === item.key ? null : item.key,
+                                )
+                              }
+                              className={`w-4 h-4 rounded-full border flex items-center justify-center text-[9px] font-sans font-bold leading-none shrink-0 transition-colors ${
+                                isSelectedInfo
+                                  ? 'border-ql-accent bg-ql-accent text-white'
+                                  : 'border-ql-border text-ql-text-muted hover:border-ql-accent hover:text-ql-accent'
+                              }`}
+                            >
+                              i
+                            </button>
+                          </div>
+                        )
+                      })}
                     </div>
+                    {activeGuardrailInfo && (
+                      <div
+                        role="region"
+                        aria-label={`${activeGuardrailInfo.label} details`}
+                        className="rounded border border-ql-accent/40 bg-ql-surface p-2.5 space-y-1.5 text-[11px]"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="font-semibold text-ql-text">
+                              {activeGuardrailInfo.label}
+                            </span>
+                            <span
+                              className={`text-[9px] font-mono px-1.5 py-0.5 rounded ${
+                                guardrails[activeGuardrailInfo.key]
+                                  ? 'bg-ql-green/15 text-ql-green'
+                                  : 'bg-ql-red/15 text-ql-red'
+                              }`}
+                            >
+                              {guardrails[activeGuardrailInfo.key] ? 'ON' : 'OFF'}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            aria-label="Close guardrail explanation"
+                            onClick={() => setActiveGuardrailKey(null)}
+                            className="text-[11px] text-ql-text-muted hover:text-ql-text px-1"
+                          >
+                            ✕
+                          </button>
+                        </div>
+                        <p className="text-ql-text leading-snug">
+                          <span className="font-semibold text-ql-accent">How it works: </span>
+                          {activeGuardrailInfo.whatItDoes}
+                        </p>
+                        <p className="text-ql-text-muted leading-snug">
+                          <span className="font-semibold text-ql-text">Use in QubitLab: </span>
+                          {activeGuardrailInfo.platformUse}
+                        </p>
+                      </div>
+                    )}
                     <div className="text-[10px] font-mono text-ql-text-muted pt-1 border-t border-ql-border/70">
-                      Caps: ≤ {settings.guardrails.max_output_tokens} out tokens · ≤ {settings.guardrails.max_tool_calls_per_turn} tool steps/turn · ≤ {settings.guardrails.max_staged_ops_per_turn} ops/turn · ≤ {settings.guardrails.max_circuit_qubits} qubits · ≤ {settings.guardrails.max_circuit_gates} gates
+                      Caps: ≤ {guardrails.max_output_tokens} out tokens · ≤ {guardrails.max_tool_calls_per_turn} tool steps/turn · ≤ {guardrails.max_staged_ops_per_turn} ops/turn · ≤ {guardrails.max_circuit_qubits} qubits · ≤ {guardrails.max_circuit_gates} gates
                     </div>
                   </div>
                 )}
