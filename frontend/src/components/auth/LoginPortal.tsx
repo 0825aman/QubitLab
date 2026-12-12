@@ -95,9 +95,12 @@ export default function LoginPortal() {
   }
 
   return (
-    <div className="min-h-screen w-full bg-ql-bg text-ql-text flex flex-col">
+    <div
+      data-testid="login-portal-scroll"
+      className="h-full w-full bg-ql-bg text-ql-text flex flex-col overflow-y-auto overflow-x-hidden overscroll-y-contain"
+    >
       {/* Minimal Portal Top Bar */}
-      <header className="h-12 border-b border-ql-border bg-ql-surface px-4 sm:px-6 flex items-center justify-between shrink-0">
+      <header className="sticky top-0 z-10 h-12 border-b border-ql-border bg-ql-surface/95 backdrop-blur-sm px-3 sm:px-6 flex items-center justify-between shrink-0">
         <div className="flex items-center gap-2">
           <svg
             width="20"
@@ -154,8 +157,8 @@ export default function LoginPortal() {
       </header>
 
       {/* Main Centered Login Portal */}
-      <main className="flex-1 flex items-center justify-center p-3 sm:p-8">
-        <div className="w-full max-w-4xl grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-center">
+      <main className="flex-1 flex items-start lg:items-center justify-center px-3 py-5 sm:p-8">
+        <div className="w-full max-w-4xl grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-center my-auto">
           {/* Left Hero Column */}
           <section className="lg:col-span-6 space-y-3 sm:space-y-4">
             <div className="space-y-2.5">
@@ -294,7 +297,7 @@ export default function LoginPortal() {
                   <div
                     role="tablist"
                     aria-label="Authentication mode"
-                    className="grid grid-cols-2 border-b border-ql-border -mx-6 px-6 -mt-2"
+                    className="grid grid-cols-2 border-b border-ql-border -mx-4 px-4 sm:-mx-7 sm:px-7 -mt-2"
                   >
                     <button
                       type="button"

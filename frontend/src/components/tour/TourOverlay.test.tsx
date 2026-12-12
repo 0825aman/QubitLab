@@ -1,3 +1,4 @@
+import { StrictMode } from 'react'
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import WorkspaceLayout from '../layout/WorkspaceLayout'
@@ -255,6 +256,14 @@ describe('Interactive Onboarding Tour', () => {
     const dialog = await screen.findByRole('dialog')
     expect(dialog.className).toContain('bottom-3')
     expect(dialog.className).toContain('inset-x-3')
+    expect(useUIStore.getState().isMobileMenuOpen).toBe(true)
+
+    // Advance to Home Hub step -> mobile nav closes cleanly
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    expect(
+      await screen.findByRole('heading', { name: /Home Hub & Starter Templates/i }),
+    ).toBeInTheDocument()
+    expect(useUIStore.getState().isMobileMenuOpen).toBe(false)
   })
 
   it('auto-advances interactive steps when gate is added or simulation completes', async () => {
@@ -434,5 +443,58 @@ describe('Interactive Onboarding Tour', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Get started' }))
     await waitFor(() => expect(completeSpy).toHaveBeenCalledTimes(1))
     expect(useTourStore.getState().isActive).toBe(false)
+  }, 15000)
+
+  it('auto-starts under StrictMode on mobile (375px) including email verification links and completes full mobile walkthrough', async () => {
+    Object.defineProperty(window, 'innerWidth', {
+      configurable: true,
+      writable: true,
+      value: 375,
+    })
+
+    // Simulate clicking one-click email verification link (?verify_token=tok_strict) under React StrictMode
+    window.history.replaceState({}, '', '/?verify_token=tok_strict')
+    const verifySpy = vi.spyOn(authApi, 'verifyEmail').mockResolvedValue({
+      authenticated: true,
+      session_id: 'sess_strict',
+      expires_at: '2026-12-12T00:00:00Z',
+      user: { ...NEW_USER },
+    })
+    const getCurrentUserSpy = vi.spyOn(authApi, 'getCurrentUser').mockRejectedValue(
+      new Error('Should not run duplicate /me race'),
+    )
+    vi.spyOn(authApi, 'completeOnboarding').mockResolvedValue({
+      has_completed_onboarding: true,
+      user: { ...NEW_USER, has_completed_onboarding: true },
+    })
+
+    render(
+      <StrictMode>
+        <WorkspaceLayout />
+      </StrictMode>,
+    )
+
+    expect(
+      await screen.findByRole('heading', { name: /Welcome to QubitLab, Grace Hopper!/i }),
+    ).toBeInTheDocument()
+    expect(verifySpy).toHaveBeenCalledTimes(1)
+    expect(getCurrentUserSpy).not.toHaveBeenCalled()
+
+    // Start and step through every mobile spotlight step cleanly as bottom sheets
+    fireEvent.click(screen.getByRole('button', { name: 'Start tour' }))
+    for (let idx = 1; idx < TOUR_STEPS.length - 1; idx++) {
+      const step = TOUR_STEPS[idx]
+      expect(await screen.findByText(`Step ${idx + 1} of ${TOUR_STEPS.length}`)).toBeInTheDocument()
+      const dialog = screen.getByRole('dialog', { name: step.title })
+      expect(dialog.className).toContain('bottom-3')
+      expect(dialog.className).toContain('inset-x-3')
+      fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    }
+
+    expect(
+      await screen.findByRole('heading', { name: /Be ready for agentic quantum computing/i }),
+    ).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Get started' }))
+    await waitFor(() => expect(useTourStore.getState().isActive).toBe(false))
   }, 15000)
 })

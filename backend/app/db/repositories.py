@@ -1379,7 +1379,7 @@ def create_guest_user(db: Session) -> UserModel:
         password_hash=None,
         auth_provider="guest",
         is_email_verified=True,
-        has_completed_onboarding=True,
+        has_completed_onboarding=False,
     )
 
 

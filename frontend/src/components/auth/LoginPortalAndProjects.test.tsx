@@ -75,8 +75,11 @@ describe('Login Portal, Email Verification, Google OAuth & Create Project Tab', 
 
     render(<WorkspaceLayout />)
 
-    // Upfront Login Portal appears instead of Composer
+    // Upfront Login Portal appears instead of Composer inside scrollable container
     expect(await screen.findByRole('heading', { name: 'Sign in to QubitLab' })).toBeInTheDocument()
+    const scrollContainer = screen.getByTestId('login-portal-scroll')
+    expect(scrollContainer.className).toContain('overflow-y-auto')
+    expect(scrollContainer.className).toContain('h-full')
     expect(
       screen.getByText(/An agentic quantum computing platform for designing, simulating/i),
     ).toBeInTheDocument()
@@ -234,7 +237,7 @@ describe('Login Portal, Email Verification, Google OAuth & Create Project Tab', 
     })
   })
 
-  it('supports one-click Join as a guest directly into the dashboard', async () => {
+  it('supports one-click Join as a guest directly into the dashboard and auto-starts onboarding tour', async () => {
     vi.spyOn(authApi, 'getAuthProviders').mockResolvedValue({
       email_password: true,
       google_enabled: true,
@@ -254,7 +257,7 @@ describe('Login Portal, Email Verification, Google OAuth & Create Project Tab', 
         full_name: 'Guest',
         auth_provider: 'guest',
         is_email_verified: true,
-        has_completed_onboarding: true,
+        has_completed_onboarding: false,
         created_at: '2026-12-12T00:00:00Z',
       },
     })
@@ -268,6 +271,8 @@ describe('Login Portal, Email Verification, Google OAuth & Create Project Tab', 
     await waitFor(() => expect(guestSpy).toHaveBeenCalledTimes(1))
     expect(await screen.findByRole('button', { name: 'Create Project' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Sign Out' })).toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: /Welcome to QubitLab/i })).not.toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { name: /Welcome to QubitLab, Guest!/i }),
+    ).toBeInTheDocument()
   })
 })

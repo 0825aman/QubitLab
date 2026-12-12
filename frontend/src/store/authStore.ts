@@ -5,6 +5,8 @@ import type { AuthProviders, AuthUser } from '../types/auth'
 
 export type AuthStatus = 'checking' | 'authenticated' | 'unauthenticated'
 
+let inflightInitAuth: Promise<void> | null = null
+
 interface AuthState {
   status: AuthStatus
   user: AuthUser | null
@@ -41,61 +43,69 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   isSubmitting: false,
 
   initAuth: async () => {
-    set({ status: 'checking', error: null })
-    try {
-      const providers = await authApi.getAuthProviders().catch(() => null)
-      if (providers) {
-        set({ providers })
-      }
-
-      // Check URL query params for email verification token or OAuth callback errors
-      if (typeof window !== 'undefined') {
-        const params = new URLSearchParams(window.location.search)
-        const verifyToken = params.get('verify_token')
-        const authError = params.get('auth_error')
-        if (authError) {
-          params.delete('auth_error')
-          const next = params.toString()
-          window.history.replaceState({}, '', `${window.location.pathname}${next ? `?${next}` : ''}`)
-          set({ status: 'unauthenticated', error: authError })
-          return
+    if (inflightInitAuth) {
+      return inflightInitAuth
+    }
+    inflightInitAuth = (async () => {
+      set({ status: 'checking', error: null })
+      try {
+        const providers = await authApi.getAuthProviders().catch(() => null)
+        if (providers) {
+          set({ providers })
         }
-        if (verifyToken) {
-          params.delete('verify_token')
-          const next = params.toString()
-          window.history.replaceState({}, '', `${window.location.pathname}${next ? `?${next}` : ''}`)
-          try {
-            const session = await authApi.verifyEmail({ token: verifyToken })
-            set({
-              status: 'authenticated',
-              user: session.user,
-              pendingVerificationEmail: null,
-              devVerificationCode: null,
-              error: null,
-              infoMessage: 'Email verified successfully.',
-            })
-            return
-          } catch (err) {
-            set({
-              status: 'unauthenticated',
-              error: err instanceof Error ? err.message : 'Email verification link expired or invalid.',
-            })
+
+        // Check URL query params for email verification token or OAuth callback errors
+        if (typeof window !== 'undefined') {
+          const params = new URLSearchParams(window.location.search)
+          const verifyToken = params.get('verify_token')
+          const authError = params.get('auth_error')
+          if (authError) {
+            params.delete('auth_error')
+            const next = params.toString()
+            window.history.replaceState({}, '', `${window.location.pathname}${next ? `?${next}` : ''}`)
+            set({ status: 'unauthenticated', error: authError })
             return
           }
+          if (verifyToken) {
+            params.delete('verify_token')
+            const next = params.toString()
+            window.history.replaceState({}, '', `${window.location.pathname}${next ? `?${next}` : ''}`)
+            try {
+              const session = await authApi.verifyEmail({ token: verifyToken })
+              set({
+                status: 'authenticated',
+                user: session.user,
+                pendingVerificationEmail: null,
+                devVerificationCode: null,
+                error: null,
+                infoMessage: 'Email verified successfully.',
+              })
+              return
+            } catch (err) {
+              set({
+                status: 'unauthenticated',
+                error: err instanceof Error ? err.message : 'Email verification link expired or invalid.',
+              })
+              return
+            }
+          }
         }
-      }
 
-      const me = await authApi.getCurrentUser()
-      set({
-        status: 'authenticated',
-        user: me.user,
-        pendingVerificationEmail: null,
-        devVerificationCode: null,
-        error: null,
-      })
-    } catch {
-      set({ status: 'unauthenticated', user: null })
-    }
+        const me = await authApi.getCurrentUser()
+        set({
+          status: 'authenticated',
+          user: me.user,
+          pendingVerificationEmail: null,
+          devVerificationCode: null,
+          error: null,
+        })
+      } catch {
+        set({ status: 'unauthenticated', user: null })
+      } finally {
+        inflightInitAuth = null
+      }
+    })()
+    return inflightInitAuth
   },
 
   register: async (fullName, email, password) => {

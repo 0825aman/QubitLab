@@ -52,7 +52,7 @@ export default function WelcomeModal({
       <div
         ref={containerRef}
         onKeyDown={handleKeyDown}
-        className="w-full max-w-md rounded-md border border-ql-border bg-ql-surface text-ql-text p-6 space-y-5 transition-transform duration-200 motion-reduce:transition-none"
+        className="w-full max-w-md max-h-[92dvh] overflow-y-auto rounded-md border border-ql-border bg-ql-surface text-ql-text p-5 sm:p-6 space-y-5 transition-transform duration-200 motion-reduce:transition-none"
         style={{ boxShadow: 'var(--shadow-dialog)' }}
       >
         <div className="space-y-2">

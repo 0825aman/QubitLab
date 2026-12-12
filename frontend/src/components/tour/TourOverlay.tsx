@@ -46,7 +46,7 @@ function findVisibleTarget(selector?: string): HTMLElement | null {
   return el
 }
 
-export default function TourOverlay({ targetTimeoutMs = 2000 }: TourOverlayProps) {
+export default function TourOverlay({ targetTimeoutMs = 4000 }: TourOverlayProps) {
   const { isActive, stepIndex, next, back, skip, finish } = useTourStore()
   const user = useAuthStore((s) => s.user)
 

@@ -346,7 +346,13 @@ def test_join_as_guest_creates_isolated_dashboard_session():
         assert data_a["user"]["auth_provider"] == "guest"
         assert data_a["user"]["full_name"] == "Guest"
         assert data_a["user"]["is_email_verified"] is True
-        assert data_a["user"]["has_completed_onboarding"] is True
+        assert data_a["user"]["has_completed_onboarding"] is False
+
+        # Completing onboarding persists for the guest session
+        done_a = guest_a.post("/api/v1/auth/onboarding/complete")
+        assert done_a.status_code == 200
+        assert done_a.json()["has_completed_onboarding"] is True
+        assert guest_a.get("/api/v1/auth/me").json()["user"]["has_completed_onboarding"] is True
 
         me_a = guest_a.get("/api/v1/auth/me")
         assert me_a.status_code == 200
