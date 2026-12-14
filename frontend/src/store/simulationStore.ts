@@ -4,6 +4,8 @@ import type { BlochVector, SingleQubitSimResponse } from '../types/simulation'
 interface SimulationState {
   // Current Bloch sphere state
   blochVector: BlochVector
+  prevBlochVector: BlochVector | undefined
+  applySeq: number
   thetaDeg: number
   phiDeg: number
   stateLabel: string
@@ -27,6 +29,7 @@ interface SimulationState {
     gateName: string,
     gateType: string,
     gateAngle?: number,
+    prevVector?: BlochVector,
   ) => void
   reset: () => void
   setError: (error: string) => void
@@ -35,6 +38,8 @@ interface SimulationState {
 
 const INITIAL_STATE: Omit<SimulationState, 'setResult' | 'reset' | 'setError' | 'setSimulating'> = {
   blochVector: { x: 0, y: 0, z: 1 },
+  prevBlochVector: undefined,
+  applySeq: 0,
   thetaDeg: 0,
   phiDeg: 0,
   stateLabel: '|0⟩ (+Z)',
@@ -50,9 +55,11 @@ const INITIAL_STATE: Omit<SimulationState, 'setResult' | 'reset' | 'setError' | 
 export const useSimulationStore = create<SimulationState>((set) => ({
   ...INITIAL_STATE,
 
-  setResult: (result, gateName, gateType, gateAngle) =>
-    set({
+  setResult: (result, gateName, gateType, gateAngle, prevVector) =>
+    set((s) => ({
       blochVector: result.bloch_vector,
+      prevBlochVector: prevVector ?? s.blochVector,
+      applySeq: s.applySeq + 1,
       thetaDeg: result.theta_deg,
       phiDeg: result.phi_deg,
       stateLabel: result.state_label,
@@ -63,7 +70,7 @@ export const useSimulationStore = create<SimulationState>((set) => ({
       lastGateAngle: gateAngle,
       isSimulating: false,
       error: null,
-    }),
+    })),
 
   reset: () => set({ ...INITIAL_STATE }),
 

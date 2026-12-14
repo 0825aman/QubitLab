@@ -77,6 +77,7 @@ interface UIState {
   isLeftPanelOpen: boolean
   isRightPanelOpen: boolean
   isBottomPanelOpen: boolean
+  showBlochHeaders: boolean
   activeBottomTab: BottomTab
   isSettingsOpen: boolean
   isMobileMenuOpen: boolean
@@ -94,9 +95,11 @@ interface UIState {
   toggleLeftPanel: () => void
   toggleRightPanel: () => void
   toggleBottomPanel: () => void
+  toggleBlochHeaders: () => void
   setLeftPanelOpen: (open: boolean) => void
   setRightPanelOpen: (open: boolean) => void
   setBottomPanelOpen: (open: boolean) => void
+  setBlochHeadersVisible: (visible: boolean) => void
   setActiveBottomTab: (tab: BottomTab) => void
   setSettingsOpen: (open: boolean) => void
   setMobileMenuOpen: (open: boolean) => void
@@ -135,6 +138,7 @@ export const useUIStore = create<UIState>((set, get) => ({
   isLeftPanelOpen: !isSmallViewport(),
   isRightPanelOpen: !isSmallViewport(),
   isBottomPanelOpen: false,
+  showBlochHeaders: true,
   activeBottomTab: 'inspector',
   isSettingsOpen: false,
   isMobileMenuOpen: false,
@@ -167,9 +171,11 @@ export const useUIStore = create<UIState>((set, get) => ({
   toggleLeftPanel: () => set((s) => sidePanelPatch('left', !s.isLeftPanelOpen)),
   toggleRightPanel: () => set((s) => sidePanelPatch('right', !s.isRightPanelOpen)),
   toggleBottomPanel: () => set((s) => ({ isBottomPanelOpen: !s.isBottomPanelOpen })),
+  toggleBlochHeaders: () => set((s) => ({ showBlochHeaders: !s.showBlochHeaders })),
   setLeftPanelOpen: (open) => set(() => sidePanelPatch('left', open)),
   setRightPanelOpen: (open) => set(() => sidePanelPatch('right', open)),
   setBottomPanelOpen: (open) => set({ isBottomPanelOpen: open }),
+  setBlochHeadersVisible: (visible) => set({ showBlochHeaders: visible }),
   setActiveBottomTab: (tab) => set({ activeBottomTab: tab }),
   setSettingsOpen: (open) => set({ isSettingsOpen: open }),
   setMobileMenuOpen: (open) => set({ isMobileMenuOpen: open }),

@@ -55,9 +55,22 @@ export function useSimulationWebSocket(circuitId: string | null): void {
 
           switch (msg.type) {
             case 'initial_state':
-            case 'simulation_completed':
-              setResult(msg.payload as SimulationResult)
+            case 'simulation_completed': {
+              const incoming = msg.payload as SimulationResult
+              const existing = useMultiSimStore.getState().currentResult
+              // Avoid replacing identical simulation payloads (preserves active Bloch animations/trails)
+              if (
+                existing &&
+                incoming.simulation_id &&
+                existing.simulation_id === incoming.simulation_id &&
+                existing.execution_step === incoming.execution_step &&
+                !existing.is_stale
+              ) {
+                break
+              }
+              setResult(incoming)
               break
+            }
 
             case 'simulation_started':
               setStatus('running')

@@ -48,6 +48,9 @@ function prepareStepUI(
     }
     if (opts.rightPanel !== undefined) {
       ui.setRightPanelOpen(opts.rightPanel)
+      if (opts.rightPanel) {
+        ui.setBlochHeadersVisible(true)
+      }
     }
   }
   ui.setActiveView(view)

@@ -40,11 +40,12 @@ interface Props {
   className?: string
 }
 
-const ANIM_DURATION  = 50       // frames (~833ms at 60fps)
-const MAX_TRAIL      = 150
-const MAX_DOTS       = 64
-const DOT_SPACING    = 0.115    // arc distance between 3D dotted trajectory beads
-const AXIS_LINGER_MS = 2500     // ms axis stays visible after animation ends
+const ANIM_DURATION      = 50       // frames (~833ms at 60fps)
+const MAX_TRAIL          = 150
+const MAX_DOTS           = 72
+const DOT_SPACING        = 0.095    // arc distance between 3D dotted trajectory spheres
+const TRAIL_RADIUS_SCALE = 1.018    // lift trail just outside sphere wireframe so it never clips
+const AXIS_LINGER_MS     = 2500     // ms axis stays visible after animation ends
 
 export default function BlochSphereRenderer({
   blochVector,
@@ -290,26 +291,29 @@ export default function BlochSphereRenderer({
       trailGeo,
       new THREE.LineDashedMaterial({
         color:       0xfde047,
-        dashSize:    0.05,
+        dashSize:    0.055,
         gapSize:     0.04,
         transparent: true,
-        opacity:     0.88,
+        opacity:     0.95,
       }),
     )
     trailLine.visible = false
+    trailLine.frustumCulled = false
+    trailLine.renderOrder = 3
     scene.add(trailLine)
     trailRef.current = trailLine
 
-    const dotGeo  = new THREE.SphereGeometry(0.022, 10, 10)
+    const dotGeo  = new THREE.SphereGeometry(0.032, 12, 12)
     const dotMat  = new THREE.MeshBasicMaterial({
       color:       0xfde047,
       transparent: true,
-      opacity:     0.95,
+      opacity:     0.98,
     })
     const trailDots = new THREE.InstancedMesh(dotGeo, dotMat, MAX_DOTS)
     trailDots.count = 0
     trailDots.visible = false
     trailDots.frustumCulled = false
+    trailDots.renderOrder = 3
     scene.add(trailDots)
     trailDotsRef.current = trailDots
 
@@ -335,6 +339,7 @@ export default function BlochSphereRenderer({
         trailGeo.attributes.position.needsUpdate = true
         trailGeo.attributes.lineDistance.needsUpdate = true
         trailGeo.setDrawRange(0, anim.trailCount)
+        trailGeo.computeBoundingSphere()
       }
 
       const movedEnough = pt.distanceTo(anim.lastDotPos) >= DOT_SPACING
@@ -394,8 +399,10 @@ export default function BlochSphereRenderer({
           if (done) anim.currentVec.copy(anim.targetDir)
         }
 
-        const tipPos = dir.clone().multiplyScalar(done ? anim.targetMag : r)
-        appendTrailPoint(tipPos, done && tipPos.distanceTo(anim.lastDotPos) >= 0.035)
+        const rawR   = done ? anim.targetMag : r
+        const trailR = rawR >= 0.1 ? Math.min(1.03, rawR * TRAIL_RADIUS_SCALE) : rawR
+        const tipPos = dir.clone().multiplyScalar(trailR)
+        appendTrailPoint(tipPos, done && tipPos.distanceTo(anim.lastDotPos) >= 0.03)
       }
 
       controls.update()
@@ -454,12 +461,12 @@ export default function BlochSphereRenderer({
     }
     if (trailRef.current) {
       ;(trailRef.current.material as THREE.LineDashedMaterial).color.setHex(
-        isDark ? 0xfde047 : 0xd97706,
+        isDark ? 0xfde047 : 0xeab308,
       )
     }
     if (trailDotsRef.current) {
       ;(trailDotsRef.current.material as THREE.MeshBasicMaterial).color.setHex(
-        isDark ? 0xfde047 : 0xea580c,
+        isDark ? 0xfde047 : 0xeab308,
       )
     }
     if (startDotRef.current) {
@@ -598,6 +605,7 @@ export default function BlochSphereRenderer({
     const noRotation = Math.abs(anim.animAngle) < 1e-6 || (Math.abs(dot - 1) < 1e-6 && !physics && Math.abs(startMag - targetMag) < 1e-4)
     if (noRotation) {
       anim.isAnimating = false
+      rotAxis.visible = false
       startDot.visible = false
       startRadial.visible = false
       trail.visible = false
@@ -616,7 +624,8 @@ export default function BlochSphereRenderer({
     }
 
     // ── Show |ψ₀⟩ start state anchor + dashed radial ──────────────────────────
-    const startTip = startDir.clone().multiplyScalar(startMag)
+    const startTrailR = startMag >= 0.1 ? Math.min(1.03, startMag * TRAIL_RADIUS_SCALE) : startMag
+    const startTip    = startDir.clone().multiplyScalar(startTrailR)
     if (startMag >= 1e-4) {
       startDot.position.copy(startTip)
       startDot.visible = true
@@ -647,6 +656,7 @@ export default function BlochSphereRenderer({
     trail.geometry.attributes.position.needsUpdate = true
     trail.geometry.attributes.lineDistance.needsUpdate = true
     trail.geometry.setDrawRange(0, 1)
+    trail.geometry.computeBoundingSphere()
     trail.visible = true
 
     anim.trailCount = 1
@@ -654,7 +664,7 @@ export default function BlochSphereRenderer({
     anim.lastDotPos.copy(startTip)
     trailDots.count = 0
     trailDots.visible = true
-  }, [blochVector, magnitude, stateKey, resetSignal]) // ← gateType/gateAngle read via refs
+  }, [blochVector.x, blochVector.y, blochVector.z, magnitude, stateKey, resetSignal]) // ← primitive deps prevent redundant WS object wipes
 
   return (
     <div

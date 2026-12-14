@@ -13,6 +13,7 @@ export default function GatePropertiesPanel() {
   const updateGateParams = useCircuitStore((s) => s.updateGateParams)
   const isSaving = useCircuitStore((s) => s.isSaving)
   const selectedGateId = useUIStore((s) => s.selectedGateId)
+  const setBlochHeadersVisible = useUIStore((s) => s.setBlochHeadersVisible)
 
   const selectedGate: Gate | null =
     circuit?.gates.find((g) => g.id === selectedGateId) ?? null
@@ -35,12 +36,25 @@ export default function GatePropertiesPanel() {
     updateGateParams(selectedGate.id, { theta: val }).catch(() => {})
   }
 
+  const header = (
+    <div className="panel-section-header">
+      <span>Gate Properties</span>
+      <button
+        type="button"
+        onClick={() => setBlochHeadersVisible(false)}
+        className="text-[10px] px-1.5 py-0.5 rounded border border-ql-border text-ql-text-muted hover:text-ql-text hover:border-ql-accent transition-colors"
+        title="Hide Gate Properties and Bloch headers to maximize sphere space"
+        aria-label="Hide headers above Bloch sphere"
+      >
+        Hide info
+      </button>
+    </div>
+  )
+
   if (!selectedGate) {
     return (
       <div data-tour="gate-properties" className="flex flex-col shrink-0">
-        <div className="panel-section-header">
-          <span>Gate Properties</span>
-        </div>
+        {header}
         <p className="px-3 py-2 text-xs text-ql-text-muted">Select a gate to inspect</p>
       </div>
     )
@@ -50,9 +64,7 @@ export default function GatePropertiesPanel() {
 
   return (
     <div data-tour="gate-properties" className="flex flex-col shrink-0">
-      <div className="panel-section-header">
-        <span>Gate Properties</span>
-      </div>
+      {header}
 
       <div className="px-3 py-3 space-y-3 text-xs">
         {/* Gate type */}

@@ -17,6 +17,7 @@ import SelectedQubitInfo from '../inspector/SelectedQubitInfo'
 import { useSimulationStore } from '../../store/simulationStore'
 import { useMultiSimStore } from '../../store/multiSimStore'
 import { useCircuitStore } from '../../store/circuitStore'
+import { useUIStore } from '../../store/uiStore'
 import { simulateSingleQubit } from '../../api/simulationApi'
 import type { BlochVector, GateType } from '../../types/simulation'
 import type { InitialState } from '../../types/circuit'
@@ -58,13 +59,15 @@ const GATE_LABELS: Record<GateType, string> = Object.fromEntries(
 export default function BlochSpherePanel() {
   // Phase 1 single-qubit playground state
   const {
-    blochVector, thetaDeg, phiDeg, stateLabel, purity, isMixed, lastGate, lastGateType,
-    lastGateAngle, isSimulating, error, setResult, reset, setError, setSimulating,
+    blochVector, prevBlochVector, applySeq, thetaDeg, phiDeg, stateLabel, purity, isMixed,
+    lastGate, lastGateType, lastGateAngle, isSimulating, error, setResult, reset, setError, setSimulating,
   } = useSimulationStore()
 
   // Phase 3 circuit simulation state
   const { currentResult, stepRun, currentStepIndex, selectedQubitIndex } = useMultiSimStore()
   const circuit = useCircuitStore((s) => s.circuit)
+  const showBlochHeaders = useUIStore((s) => s.showBlochHeaders)
+  const toggleBlochHeaders = useUIStore((s) => s.toggleBlochHeaders)
 
   // Mode: 'circuit' when a simulation result is available; 'playground' otherwise
   const [mode, setMode] = useState<'circuit' | 'playground'>('circuit')
@@ -78,7 +81,6 @@ export default function BlochSpherePanel() {
 
   const [selectedGate, setSelectedGate] = useState<GateType>('X')
   const [thetaSlider, setThetaSlider] = useState(90)
-  const [controlsOpen, setControlsOpen] = useState(true)
 
   // Track previous step/simulation context so circuit step transitions resolve true gate axis & angle
   const prevStepContextRef = useRef<{ runId: string | null; stepIndex: number; qubitId: string | null }>({
@@ -174,28 +176,39 @@ export default function BlochSpherePanel() {
     }
   }, [stepRun, currentResult?.simulation_id, currentStepIndex, circuitQubitState?.qubit_id])
 
+  const lastRenderedApplySeqRef = useRef(applySeq)
+  const playgroundAppliedNow = !isCircuitMode && applySeq !== lastRenderedApplySeqRef.current
+  useEffect(() => {
+    lastRenderedApplySeqRef.current = applySeq
+  }, [applySeq])
+
   const applyGate = useCallback(async () => {
     if (isSimulating) return
+    setMode('playground')
     setSimulating(true)
     const isRotation = selectedGate === 'RX' || selectedGate === 'RY' || selectedGate === 'RZ'
     const thetaRad = (thetaSlider * Math.PI) / 180
+    const startBV = blochVector
     try {
       const result = await simulateSingleQubit({
         gate_type: selectedGate,
         parameters: isRotation ? { theta: thetaRad } : {},
-        initial_bloch_vector: blochVector,
+        initial_bloch_vector: startBV,
       })
       const label = isRotation
         ? `${GATE_LABELS[selectedGate].replace('(θ)', '')}(${thetaSlider}°)`
         : GATE_LABELS[selectedGate]
-      setResult(result, label, selectedGate, isRotation ? thetaRad : undefined)
+      setResult(result, label, selectedGate, isRotation ? thetaRad : undefined, startBV)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Simulation failed')
     }
   }, [selectedGate, thetaSlider, blochVector, isSimulating, setResult, setError, setSimulating])
 
   const handleReset = useCallback(() => {
-    if (!isSimulating) reset()
+    if (!isSimulating) {
+      setMode('playground')
+      reset()
+    }
   }, [isSimulating, reset])
 
   const piRatio = (thetaSlider / 180).toFixed(2)
@@ -210,7 +223,9 @@ export default function BlochSpherePanel() {
   const activeGateType  = isCircuitMode ? stepTransition.gateType : lastGateType
   const activeGateAngle = isCircuitMode ? stepTransition.gateAngle : lastGateAngle
   const activeInvert    = isCircuitMode ? stepTransition.invert : false
-  const activeOriginBV  = isCircuitMode ? stepTransition.initialOrigin : undefined
+  const activeOriginBV  = isCircuitMode
+    ? stepTransition.initialOrigin
+    : (playgroundAppliedNow ? prevBlochVector : undefined)
   const activeResetSig  = isCircuitMode ? undefined : (lastGate === 'None' && lastGateType === '' ? 'playground-reset' : undefined)
   const activeStateKey  = isCircuitMode
     ? `circuit:${circuitQubitState?.qubit_id ?? selectedQubitIndex}`
@@ -219,35 +234,119 @@ export default function BlochSpherePanel() {
   return (
     <div data-tour="bloch-sphere" className="flex flex-col w-full h-full overflow-hidden">
 
-      {/* ── Section header with mode toggle ── */}
-      <div className="panel-section-header shrink-0">
-        <span>Bloch Sphere</span>
-        <div className="flex items-center gap-2">
-          <span className="text-ql-text-muted text-[10px] font-mono">
-            {displayLabel}{displayMixed ? ' (mixed)' : ''}
-          </span>
-          {/* Mode toggle — only shown when a simulation result exists */}
-          {currentResult && (
-            <button
-              className={`text-[9px] px-1.5 py-0.5 rounded border transition-colors ${
-                isCircuitMode
-                  ? 'border-ql-accent text-ql-accent bg-ql-accent/10'
-                  : 'border-ql-border text-ql-text-muted hover:border-ql-border-2'
-              }`}
-              onClick={() => setMode((m) => m === 'circuit' ? 'playground' : 'circuit')}
-              title={isCircuitMode ? 'Switch to playground mode' : 'Switch to circuit mode'}
-            >
-              {isCircuitMode ? 'circuit' : 'playground'}
-            </button>
-          )}
+      {/* ── Collapsible section header + qubit selector (hideable to maximize sphere space) ── */}
+      {showBlochHeaders && (
+        <>
+          <div className="panel-section-header shrink-0">
+            <span>Bloch Sphere</span>
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="text-ql-text-muted text-[10px] font-mono truncate">
+                {displayLabel}{displayMixed ? ' (mixed)' : ''}
+              </span>
+              {currentResult && (
+                <button
+                  type="button"
+                  className={`text-[9px] px-1.5 py-0.5 rounded border transition-colors shrink-0 ${
+                    isCircuitMode
+                      ? 'border-ql-accent text-ql-accent bg-ql-accent/10'
+                      : 'border-ql-border text-ql-text-muted hover:border-ql-border-2'
+                  }`}
+                  onClick={() => setMode((m) => m === 'circuit' ? 'playground' : 'circuit')}
+                  title={isCircuitMode ? 'Switch to playground mode' : 'Switch to circuit mode'}
+                >
+                  {isCircuitMode ? 'circuit' : 'playground'}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={toggleBlochHeaders}
+                className="text-[9px] px-1.5 py-0.5 rounded border border-ql-border text-ql-text-muted hover:text-ql-text hover:border-ql-accent transition-colors shrink-0"
+                title="Hide headers above sphere to maximize viewing area"
+                aria-label="Hide Bloch headers"
+              >
+                Hide
+              </button>
+            </div>
+          </div>
+
+          {/* ── Qubit selector — only in circuit mode with multiple qubits ── */}
+          {isCircuitMode && <QubitSelector />}
+        </>
+      )}
+
+      {/* ── Compact Single-Qubit Gate Controls Bar ABOVE the Bloch Sphere ── */}
+      <div className="shrink-0 border-b border-ql-border bg-ql-surface/60 px-2 py-1 space-y-1">
+        <div className="flex items-center gap-1">
+          <select
+            aria-label="Single-qubit gate"
+            className="flex-1 min-w-0 h-6 bg-ql-surface-2 text-ql-text border border-ql-border rounded px-1.5 py-0 text-[11px] focus:outline-none focus:ring-1 focus:ring-ql-accent cursor-pointer"
+            value={selectedGate}
+            onChange={(e) => setSelectedGate(e.target.value as GateType)}
+            disabled={isSimulating}
+          >
+            {(['Pauli & Hadamard', 'Phase & √X', 'Custom Rotation'] as const).map((group) => (
+              <optgroup key={group} label={group}>
+                {GATE_OPTIONS.filter((g) => g.group === group).map((g) => (
+                  <option key={g.value} value={g.value}>{g.label}</option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+
+          <button
+            type="button"
+            onClick={applyGate}
+            disabled={isSimulating}
+            className="nav-btn-primary h-6 px-2 py-0 text-[11px] font-semibold shrink-0 whitespace-nowrap"
+            title="Apply selected gate to qubit on Bloch sphere"
+            aria-label="Apply Gate"
+          >
+            {isSimulating ? '…' : 'Apply'}
+          </button>
+
+          <button
+            type="button"
+            onClick={handleReset}
+            disabled={isSimulating}
+            className="h-6 px-1.5 py-0 rounded text-[11px] font-medium shrink-0 whitespace-nowrap
+                       bg-ql-red/10 border border-ql-red/40 text-ql-red
+                       hover:bg-ql-red hover:border-ql-red hover:text-white
+                       disabled:opacity-40 disabled:cursor-not-allowed transition-all"
+            title="Reset qubit state back to |0⟩"
+            aria-label="Reset to |0⟩"
+          >
+            ↺ Reset
+          </button>
         </div>
+
+        {/* Inline θ rotation slider — only visible when Rx/Ry/Rz is picked */}
+        {isRotation && (
+          <div className="flex items-center gap-2 text-[10px]">
+            <span className="text-ql-text-muted font-semibold shrink-0">θ</span>
+            <input
+              type="range"
+              aria-label="Rotation angle degrees"
+              min="-360"
+              max="360"
+              step="15"
+              value={thetaSlider}
+              onChange={(e) => setThetaSlider(Number(e.target.value))}
+              disabled={isSimulating}
+              className="flex-1 min-w-0 h-1.5 accent-ql-accent"
+            />
+            <span className="text-ql-accent font-mono shrink-0">{thetaSlider}° ({piRatio}π)</span>
+          </div>
+        )}
+
+        {error && (
+          <div className="text-ql-red text-[10px] bg-ql-red/10 border border-ql-red/40 rounded px-1.5 py-1 break-words">
+            {error}
+          </div>
+        )}
       </div>
 
-      {/* ── Qubit selector — only in circuit mode with multiple qubits ── */}
-      {isCircuitMode && <QubitSelector />}
-
-      {/* ── 3D Sphere — takes all available vertical space ── */}
-      <div className="relative flex-1 min-h-0 bg-ql-bg" style={{ minHeight: 180 }}>
+      {/* ── Maximized 3D Bloch Sphere Viewport ── */}
+      <div className="relative flex-1 min-h-[220px] bg-ql-bg">
         <BlochSphereRenderer
           blochVector={displayBV}
           magnitude={displayRadius}
@@ -260,11 +359,24 @@ export default function BlochSpherePanel() {
           className="absolute inset-0"
         />
 
+        {/* Restore headers pill when headers above sphere are hidden */}
+        {!showBlochHeaders && (
+          <button
+            type="button"
+            onClick={toggleBlochHeaders}
+            className="absolute top-2 right-2 z-10 px-2 py-0.5 rounded bg-ql-surface/85 border border-ql-border text-[10px] text-ql-text-muted hover:text-ql-text hover:border-ql-accent backdrop-blur transition-colors"
+            title="Show Gate Properties, Bloch Sphere status, and Qubit selector"
+            aria-label="Show headers above Bloch sphere"
+          >
+            Show info
+          </button>
+        )}
+
         {/* Legend overlay — bottom-left of the sphere */}
-        <div className="absolute bottom-2 left-2 bg-ql-surface/85 border border-ql-border rounded px-2 py-1.5 text-[10px] text-ql-text-muted space-y-0.5 backdrop-blur pointer-events-none">
+        <div className="absolute bottom-2 left-2 bg-ql-surface/85 border border-ql-border rounded px-2 py-1 text-[10px] text-ql-text-muted space-y-0.5 backdrop-blur pointer-events-none">
           <div className="flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-ql-yellow inline-block" />
-            <span>|ψ⟩ Current</span>
+            <span>|ψ⟩ State</span>
           </div>
           <div className="flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-pink-400 inline-block" />
@@ -274,128 +386,36 @@ export default function BlochSpherePanel() {
             <span className="w-2 h-2 rounded-full bg-cyan-400 inline-block" />
             <span>Axis</span>
           </div>
-          <div className="text-ql-text-muted/70 mt-0.5">Drag · Scroll</div>
         </div>
       </div>
 
-      {/* ── Circuit mode: selected qubit info ── */}
-      {isCircuitMode && circuitQubitState && (
+      {/* ── Compact Measurements Readout Below Sphere ── */}
+      {isCircuitMode && circuitQubitState ? (
         <div className="shrink-0 border-t border-ql-border px-2 py-1.5">
           <SelectedQubitInfo qubitState={circuitQubitState} />
         </div>
-      )}
-
-      {/* ── Collapsible controls — Playground Mode only ── */}
-      <div className="shrink-0 border-t border-ql-border">
-        <button
-          className="flex items-center gap-2 w-full px-3 py-2 text-xs text-ql-text-muted hover:text-ql-text transition-colors"
-          onClick={() => setControlsOpen((v) => !v)}
-        >
-          <span>{controlsOpen ? '▼' : '▶'}</span>
-          <span className="font-semibold uppercase tracking-wider text-[10px]">
-            {isCircuitMode ? 'Playground Controls' : 'Single-Qubit Controls'}
-          </span>
-        </button>
-
-        {controlsOpen && (
-          <div className="px-3 pb-3 space-y-2.5 overflow-y-auto" style={{ maxHeight: 320 }}>
-
-            {/* Telemetry strip */}
-            <div className="bg-ql-bg border border-ql-border rounded px-2 py-1.5 font-mono text-[10px] space-y-0.5">
-              <div className="flex justify-between">
-                <span className="text-ql-text-muted">Coords (x,y,z)</span>
-                <span className="text-ql-text">
-                  ({cleanZero(blochVector.x).toFixed(2)},
-                  {' '}{cleanZero(blochVector.y).toFixed(2)},
-                  {' '}{cleanZero(blochVector.z).toFixed(2)})
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-ql-text-muted">Angles (θ,φ)</span>
-                <span className="text-ql-text">θ={thetaDeg.toFixed(1)}°  φ={phiDeg.toFixed(1)}°</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-ql-text-muted">Purity</span>
-                <span className="text-ql-text">{purity.toFixed(3)}</span>
-              </div>
-              {lastGate && (
-                <div className="flex justify-between">
-                  <span className="text-ql-text-muted">Last Gate</span>
-                  <span className="text-ql-accent">{lastGate}</span>
-                </div>
-              )}
-            </div>
-
-            {/* Gate selector */}
-            <div>
-              <label className="text-[10px] text-ql-text-muted font-semibold uppercase tracking-wider block mb-1">Gate</label>
-              <select
-                className="w-full bg-ql-surface-2 text-ql-text border border-ql-border rounded px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-ql-accent cursor-pointer"
-                value={selectedGate}
-                onChange={(e) => setSelectedGate(e.target.value as GateType)}
-                disabled={isSimulating}
-              >
-                {(['Pauli & Hadamard', 'Phase & √X', 'Custom Rotation'] as const).map((group) => (
-                  <optgroup key={group} label={group}>
-                    {GATE_OPTIONS.filter((g) => g.group === group).map((g) => (
-                      <option key={g.value} value={g.value}>{g.label}</option>
-                    ))}
-                  </optgroup>
-                ))}
-              </select>
-            </div>
-
-            {/* Rotation slider — only shown for Rx/Ry/Rz */}
-            {isRotation && (
-              <div>
-                <div className="flex justify-between text-[10px] mb-1">
-                  <span className="text-ql-text-muted font-semibold uppercase tracking-wider">Angle θ</span>
-                  <strong className="text-ql-accent font-mono">{thetaSlider}° ({piRatio}π)</strong>
-                </div>
-                <input
-                  type="range"
-                  min="-360"
-                  max="360"
-                  step="15"
-                  value={thetaSlider}
-                  onChange={(e) => setThetaSlider(Number(e.target.value))}
-                  disabled={isSimulating}
-                  className="w-full accent-ql-accent"
-                />
-              </div>
-            )}
-
-            {/* Apply Gate button */}
-            <button
-              onClick={applyGate}
-              disabled={isSimulating}
-              className="nav-btn-primary w-full py-1.5 text-xs"
-            >
-              {isSimulating ? 'Simulating…' : 'Apply Gate'}
-            </button>
-
-            {/* Reset — full width, clearly labelled */}
-            <button
-              onClick={handleReset}
-              disabled={isSimulating}
-              className="w-full py-1.5 rounded text-xs font-semibold
-                         bg-ql-red/10 border border-ql-red/45 text-ql-red
-                         hover:bg-ql-red hover:border-ql-red hover:text-white
-                         disabled:opacity-40 disabled:cursor-not-allowed transition-all"
-              title="Reset qubit state back to |0⟩"
-            >
-              ↺ Reset to |0⟩
-            </button>
-
-            {/* Error */}
-            {error && (
-              <div className="text-ql-red text-[10px] bg-ql-red/10 border border-ql-red/40 rounded p-1.5 break-words">
-                {error}
-              </div>
-            )}
+      ) : (
+        <div className="shrink-0 border-t border-ql-border px-2 py-1.5 bg-ql-bg font-mono text-[10px] space-y-0.5">
+          <div className="flex justify-between gap-2">
+            <span className="text-ql-text-muted">Bloch (x,y,z)</span>
+            <span className="text-ql-text truncate">
+              ({cleanZero(blochVector.x).toFixed(2)}, {cleanZero(blochVector.y).toFixed(2)}, {cleanZero(blochVector.z).toFixed(2)})
+            </span>
           </div>
-        )}
-      </div>
+          <div className="flex justify-between gap-2">
+            <span className="text-ql-text-muted">Angles · Purity</span>
+            <span className="text-ql-text">
+              θ={thetaDeg.toFixed(1)}° φ={phiDeg.toFixed(1)}° · {purity.toFixed(3)}
+            </span>
+          </div>
+          {lastGate && lastGate !== 'None' && (
+            <div className="flex justify-between gap-2">
+              <span className="text-ql-text-muted">Last Gate</span>
+              <span className="text-ql-accent truncate">{lastGate}</span>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   )
 }

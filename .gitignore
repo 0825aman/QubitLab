@@ -34,3 +34,9 @@ npm-debug.log*
 .DS_Store
 Thumbs.db
 client_secret*.json
+
+# Local recordings & personal media archives
+*.mp4
+Recording *.mp4
+WhatsApp Unknown */
+WhatsApp Unknown *.zip
