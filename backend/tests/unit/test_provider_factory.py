@@ -92,8 +92,66 @@ def test_check_connectivity_ollama_mock():
     mock_resp = MagicMock()
     mock_resp.json.return_value = {"models": [{"name": "qwen2.5:7b"}]}
     mock_resp.raise_for_status.return_value = None
-    with patch("app.core.agent.providers.httpx.get", return_value=mock_resp):
+    with patch("app.core.agent.providers.httpx.get", return_value=mock_resp) as mock_get:
         status = ProviderFactory.check_connectivity(app_settings=cfg)
     assert status["reachable"] is True
     assert status["provider"] == "ollama"
     assert "available" in status["message"]
+    assert mock_get.call_args.kwargs.get("trust_env") is False
+
+
+def test_provider_factory_watsonx_no_duplicate_max_tokens():
+    cfg = Settings(
+        llm_provider="watsonx",
+        llm_model="ibm/granite-4-h-small",
+        watsonx_api_key="wx_secret_key_value",
+        watsonx_project_id="proj-123",
+        watsonx_url="https://us-south.ml.cloud.ibm.com",
+        agent_max_output_tokens=1024,
+    )
+    with patch("app.core.agent.providers.ChatWatsonx", return_value=MagicMock(spec=ChatWatsonx)) as mock_wx:
+        ProviderFactory.create_chat_model(app_settings=cfg)
+        kwargs = mock_wx.call_args.kwargs
+        assert "max_tokens" not in kwargs
+        assert kwargs["params"]["max_tokens"] == 1024
+
+
+def test_provider_factory_ollama_localhost_bypasses_proxy_and_sets_thinking_flag():
+    cfg = Settings(
+        llm_provider="ollama",
+        llm_model="qwen3.5:4b",
+        ollama_base_url="http://localhost:11434",
+        llm_request_timeout_seconds=30.0,
+    )
+    model = ProviderFactory.create_chat_model(app_settings=cfg)
+    assert isinstance(model, ChatOllama)
+    assert model.client_kwargs["trust_env"] is False
+    assert model.client_kwargs["timeout"] >= 120.0
+    assert model.reasoning is False
+
+
+def test_check_connectivity_flags_retired_groq_model():
+    cfg = Settings(
+        llm_provider="groq",
+        llm_model="qwen/qwen3-32b",
+        groq_api_key="gsk_test_secret_12345",
+    )
+    mock_resp = MagicMock()
+    mock_resp.json.return_value = {"data": [{"id": "qwen/qwen3.8-27b"}, {"id": "openai/gpt-oss-120b"}]}
+    mock_resp.raise_for_status.return_value = None
+    with patch("app.core.agent.providers.httpx.get", return_value=mock_resp):
+        status = ProviderFactory.check_connectivity(app_settings=cfg)
+    assert status["reachable"] is False
+    assert "unavailable or retired" in status["message"]
+
+
+def test_provider_catalog_merges_local_ollama_models():
+    cfg = Settings(llm_provider="ollama", ollama_base_url="http://localhost:11434")
+    mock_resp = MagicMock()
+    mock_resp.json.return_value = {"models": [{"name": "gemma4:12b"}, {"name": "qwen3.5:4b"}]}
+    mock_resp.raise_for_status.return_value = None
+    with patch("app.core.agent.providers.httpx.get", return_value=mock_resp):
+        catalog = {item["provider"]: item for item in ProviderFactory.provider_catalog(cfg)}
+    ollama_entry = catalog["ollama"]
+    assert ollama_entry["default_model"] == "qwen3.5:4b"
+    assert [m["id"] for m in ollama_entry["models"][:2]] == ["gemma4:12b", "qwen3.5:4b"]

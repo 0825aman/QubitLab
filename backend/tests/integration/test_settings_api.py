@@ -210,4 +210,6 @@ def test_settings_and_usage_endpoint_report_token_quotas():
     assert set(providers.keys()) == {"groq", "openrouter", "watsonx", "ollama"}
     assert providers["groq"]["token_limit"] == settings.agent_global_daily_token_budget
     assert providers["ollama"]["token_limit"] is None
-    assert len(providers["groq"]["models"]) >= 5
+    assert len(providers["groq"]["models"]) >= 3
+    groq_model_ids = {m["id"] for m in providers["groq"]["models"]}
+    assert {"qwen/qwen3.8-27b", "openai/gpt-oss-120b", "openai/gpt-oss-20b"}.issubset(groq_model_ids)

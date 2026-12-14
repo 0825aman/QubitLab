@@ -10,15 +10,30 @@
  * User can switch modes via a small toggle.
  */
 
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react'
 import BlochSphereRenderer from './BlochSphereRenderer'
 import QubitSelector from './QubitSelector'
 import SelectedQubitInfo from '../inspector/SelectedQubitInfo'
 import { useSimulationStore } from '../../store/simulationStore'
 import { useMultiSimStore } from '../../store/multiSimStore'
+import { useCircuitStore } from '../../store/circuitStore'
 import { simulateSingleQubit } from '../../api/simulationApi'
-import type { GateType } from '../../types/simulation'
-import { cleanZero } from '../../utils/blochCoordinates'
+import type { BlochVector, GateType } from '../../types/simulation'
+import type { InitialState } from '../../types/circuit'
+import { blochMagnitude, cleanZero } from '../../utils/blochCoordinates'
+
+function initialStateToBloch(state?: InitialState): BlochVector {
+  switch (state) {
+    case '|1>':
+      return { x: 0, y: 0, z: -1 }
+    case '|+>':
+      return { x: 1, y: 0, z: 0 }
+    case '|->':
+      return { x: -1, y: 0, z: 0 }
+    default:
+      return { x: 0, y: 0, z: 1 }
+  }
+}
 
 const GATE_OPTIONS: { value: GateType; label: string; group: string }[] = [
   { value: 'X',    label: 'X — Pauli X',   group: 'Pauli & Hadamard' },
@@ -44,11 +59,12 @@ export default function BlochSpherePanel() {
   // Phase 1 single-qubit playground state
   const {
     blochVector, thetaDeg, phiDeg, stateLabel, purity, isMixed, lastGate, lastGateType,
-    isSimulating, error, setResult, reset, setError, setSimulating,
+    lastGateAngle, isSimulating, error, setResult, reset, setError, setSimulating,
   } = useSimulationStore()
 
   // Phase 3 circuit simulation state
-  const { currentResult, selectedQubitIndex } = useMultiSimStore()
+  const { currentResult, stepRun, currentStepIndex, selectedQubitIndex } = useMultiSimStore()
+  const circuit = useCircuitStore((s) => s.circuit)
 
   // Mode: 'circuit' when a simulation result is available; 'playground' otherwise
   const [mode, setMode] = useState<'circuit' | 'playground'>('circuit')
@@ -56,10 +72,107 @@ export default function BlochSpherePanel() {
 
   // Derive bloch data for circuit mode
   const circuitQubitState = currentResult?.per_qubit[selectedQubitIndex] ?? null
+  const circuitQubit = circuit?.qubits.find(
+    (q) => q.id === circuitQubitState?.qubit_id || q.index === selectedQubitIndex,
+  )
 
   const [selectedGate, setSelectedGate] = useState<GateType>('X')
   const [thetaSlider, setThetaSlider] = useState(90)
   const [controlsOpen, setControlsOpen] = useState(true)
+
+  // Track previous step/simulation context so circuit step transitions resolve true gate axis & angle
+  const prevStepContextRef = useRef<{ runId: string | null; stepIndex: number; qubitId: string | null }>({
+    runId: null,
+    stepIndex: 0,
+    qubitId: null,
+  })
+  const stepTransition = useMemo(() => {
+    if (!isCircuitMode || !circuit || !circuitQubitState) {
+      return { gateType: '', gateAngle: undefined as number | undefined, invert: false, initialOrigin: undefined as BlochVector | undefined }
+    }
+    const qid = circuitQubitState.qubit_id
+    const prev = prevStepContextRef.current
+
+    if (stepRun) {
+      const uniqueSteps = Array.from(
+        new Set(
+          circuit.gates
+            .filter((g) => g.type !== 'Measure' && g.type !== 'Barrier')
+            .map((g) => g.step),
+        ),
+      ).sort((a, b) => a - b)
+
+      if (prev.runId === stepRun.run_id && prev.qubitId === qid) {
+        const delta = currentStepIndex - prev.stepIndex
+        if (delta === 1 && currentStepIndex >= 1) {
+          const col = uniqueSteps[currentStepIndex - 1]
+          const touching = circuit.gates.filter(
+            (g) =>
+              g.step === col &&
+              g.type !== 'Measure' &&
+              g.type !== 'Barrier' &&
+              (g.targets.includes(qid) || g.controls.includes(qid)),
+          )
+          if (touching.length === 1 && touching[0].controls.length === 0 && touching[0].targets.length === 1) {
+            return {
+              gateType: touching[0].type,
+              gateAngle: touching[0].parameters.theta,
+              invert: false,
+              initialOrigin: undefined,
+            }
+          }
+        } else if (delta === -1 && prev.stepIndex >= 1) {
+          const col = uniqueSteps[prev.stepIndex - 1]
+          const touching = circuit.gates.filter(
+            (g) =>
+              g.step === col &&
+              g.type !== 'Measure' &&
+              g.type !== 'Barrier' &&
+              (g.targets.includes(qid) || g.controls.includes(qid)),
+          )
+          if (touching.length === 1 && touching[0].controls.length === 0 && touching[0].targets.length === 1) {
+            return {
+              gateType: touching[0].type,
+              gateAngle: touching[0].parameters.theta,
+              invert: true,
+              initialOrigin: undefined,
+            }
+          }
+        }
+      }
+      return { gateType: '', gateAngle: undefined, invert: false, initialOrigin: undefined }
+    }
+
+    // Full ▶ Run with a single single-qubit gate on this qubit: animate from its initial state
+    const touchingAll = circuit.gates.filter(
+      (g) =>
+        g.type !== 'Measure' &&
+        g.type !== 'Barrier' &&
+        (g.targets.includes(qid) || g.controls.includes(qid)),
+    )
+    if (
+      touchingAll.length === 1 &&
+      touchingAll[0].controls.length === 0 &&
+      touchingAll[0].targets.length === 1 &&
+      prev.runId !== currentResult.simulation_id
+    ) {
+      return {
+        gateType: touchingAll[0].type,
+        gateAngle: touchingAll[0].parameters.theta,
+        invert: false,
+        initialOrigin: initialStateToBloch(circuitQubit?.initial_state),
+      }
+    }
+    return { gateType: '', gateAngle: undefined, invert: false, initialOrigin: undefined }
+  }, [isCircuitMode, circuit, circuitQubitState, circuitQubit?.initial_state, stepRun, currentStepIndex, currentResult])
+
+  useEffect(() => {
+    prevStepContextRef.current = {
+      runId: stepRun ? stepRun.run_id : (currentResult?.simulation_id ?? null),
+      stepIndex: currentStepIndex,
+      qubitId: circuitQubitState?.qubit_id ?? null,
+    }
+  }, [stepRun, currentResult?.simulation_id, currentStepIndex, circuitQubitState?.qubit_id])
 
   const applyGate = useCallback(async () => {
     if (isSimulating) return
@@ -75,7 +188,7 @@ export default function BlochSpherePanel() {
       const label = isRotation
         ? `${GATE_LABELS[selectedGate].replace('(θ)', '')}(${thetaSlider}°)`
         : GATE_LABELS[selectedGate]
-      setResult(result, label, selectedGate)
+      setResult(result, label, selectedGate, isRotation ? thetaRad : undefined)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Simulation failed')
     }
@@ -89,10 +202,19 @@ export default function BlochSpherePanel() {
   const isRotation = selectedGate === 'RX' || selectedGate === 'RY' || selectedGate === 'RZ'
 
   // Pick the correct bloch vector source for the renderer
-  const displayBV    = isCircuitMode && circuitQubitState ? circuitQubitState.bloch_vector : blochVector
-  const displayPurity = isCircuitMode && circuitQubitState ? circuitQubitState.purity : purity
+  const displayBV     = isCircuitMode && circuitQubitState ? circuitQubitState.bloch_vector : blochVector
+  const displayRadius = blochMagnitude(displayBV)
   const displayLabel  = isCircuitMode && circuitQubitState ? circuitQubitState.state_label : stateLabel
   const displayMixed  = isCircuitMode && circuitQubitState ? circuitQubitState.is_mixed : isMixed
+
+  const activeGateType  = isCircuitMode ? stepTransition.gateType : lastGateType
+  const activeGateAngle = isCircuitMode ? stepTransition.gateAngle : lastGateAngle
+  const activeInvert    = isCircuitMode ? stepTransition.invert : false
+  const activeOriginBV  = isCircuitMode ? stepTransition.initialOrigin : undefined
+  const activeResetSig  = isCircuitMode ? undefined : (lastGate === 'None' && lastGateType === '' ? 'playground-reset' : undefined)
+  const activeStateKey  = isCircuitMode
+    ? `circuit:${circuitQubitState?.qubit_id ?? selectedQubitIndex}`
+    : 'playground'
 
   return (
     <div data-tour="bloch-sphere" className="flex flex-col w-full h-full overflow-hidden">
@@ -128,20 +250,29 @@ export default function BlochSpherePanel() {
       <div className="relative flex-1 min-h-0 bg-ql-bg" style={{ minHeight: 180 }}>
         <BlochSphereRenderer
           blochVector={displayBV}
-          magnitude={displayPurity}
-          gateType={isCircuitMode ? '' : lastGateType}
+          magnitude={displayRadius}
+          gateType={activeGateType}
+          gateAngle={activeGateAngle}
+          invertAngle={activeInvert}
+          initialVectorOverride={activeOriginBV}
+          resetSignal={activeResetSig}
+          stateKey={activeStateKey}
           className="absolute inset-0"
         />
 
         {/* Legend overlay — bottom-left of the sphere */}
-        <div className="absolute bottom-2 left-2 bg-ql-surface/80 border border-ql-border rounded px-2 py-1.5 text-[10px] text-ql-text-muted space-y-0.5 backdrop-blur pointer-events-none">
-          <div className="flex items-center gap-1">
+        <div className="absolute bottom-2 left-2 bg-ql-surface/85 border border-ql-border rounded px-2 py-1.5 text-[10px] text-ql-text-muted space-y-0.5 backdrop-blur pointer-events-none">
+          <div className="flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-ql-yellow inline-block" />
-            |ψ⟩
+            <span>|ψ⟩ Current</span>
           </div>
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full bg-pink-400 inline-block" />
+            <span>|ψ₀⟩ ┄ Path</span>
+          </div>
+          <div className="flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-cyan-400 inline-block" />
-            Axis
+            <span>Axis</span>
           </div>
           <div className="text-ql-text-muted/70 mt-0.5">Drag · Scroll</div>
         </div>

@@ -1,6 +1,14 @@
 import { describe, it, expect } from 'vitest'
 import { getStateLabel } from '../utils/stateLabels'
-import { qToThree, threeToQ, blochAngles, cleanZero } from '../utils/blochCoordinates'
+import {
+  qToThree,
+  threeToQ,
+  blochAngles,
+  cleanZero,
+  blochMagnitude,
+  getGateRotation,
+  rotateQuantumVector,
+} from '../utils/blochCoordinates'
 
 describe('blochCoordinates', () => {
   it('qToThree maps |0⟩ (+Z in quantum) to Three.js Y-up', () => {
@@ -40,6 +48,45 @@ describe('blochCoordinates', () => {
     expect(cleanZero(1e-5)).toBe(0)
     expect(cleanZero(0.5)).toBe(0.5)
     expect(cleanZero(-1e-5)).toBe(0)
+  })
+
+  it('blochMagnitude returns exact vector norm and clamps maximally mixed to 0', () => {
+    expect(blochMagnitude({ x: 0, y: 0, z: 1 })).toBeCloseTo(1)
+    expect(blochMagnitude({ x: 0, y: 0, z: 0 })).toBeCloseTo(0)
+    expect(blochMagnitude({ x: 0.6, y: 0.8, z: 0 })).toBeCloseTo(1)
+  })
+
+  it('H gate executes 180° cone rotation around (X+Z)/√2 passing through -Y', () => {
+    const rot = getGateRotation('H')!
+    expect(rot.angle).toBeCloseTo(Math.PI, 6)
+    expect(rot.axis.x).toBeCloseTo(Math.SQRT1_2, 6)
+    expect(rot.axis.y).toBeCloseTo(0, 6)
+    expect(rot.axis.z).toBeCloseTo(Math.SQRT1_2, 6)
+
+    // Midpoint (90° of the 180° cone): swings through (0.5, -1/√2, 0.5), NOT 90° geodesic
+    const mid = rotateQuantumVector({ x: 0, y: 0, z: 1 }, rot.axis, rot.angle * 0.5)
+    expect(mid.x).toBeCloseTo(0.5, 5)
+    expect(mid.y).toBeCloseTo(-Math.SQRT1_2, 5)
+    expect(mid.z).toBeCloseTo(0.5, 5)
+
+    // Endpoint (180°): lands on |+⟩ (1, 0, 0)
+    const end = rotateQuantumVector({ x: 0, y: 0, z: 1 }, rot.axis, rot.angle)
+    expect(end.x).toBeCloseTo(1, 5)
+    expect(end.y).toBeCloseTo(0, 5)
+    expect(end.z).toBeCloseTo(0, 5)
+  })
+
+  it('getGateRotation uses runtime theta for RX/RY/RZ rather than hardcoded 90°', () => {
+    const rxPi = getGateRotation('RX', Math.PI)!
+    expect(rxPi.angle).toBeCloseTo(Math.PI, 6)
+    const afterRxPi = rotateQuantumVector({ x: 0, y: 0, z: 1 }, rxPi.axis, rxPi.angle)
+    expect(afterRxPi.z).toBeCloseTo(-1, 5)
+
+    const ryQuarter = getGateRotation('RY', Math.PI / 4)!
+    expect(ryQuarter.angle).toBeCloseTo(Math.PI / 4, 6)
+    const afterRyQuarter = rotateQuantumVector({ x: 0, y: 0, z: 1 }, ryQuarter.axis, ryQuarter.angle)
+    expect(afterRyQuarter.x).toBeCloseTo(Math.SQRT1_2, 5)
+    expect(afterRyQuarter.z).toBeCloseTo(Math.SQRT1_2, 5)
   })
 })
 

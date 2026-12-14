@@ -13,10 +13,8 @@ const FALLBACK_CATALOG: LLMProviderOption[] = [
     configured: false,
     models: [
       { id: 'qwen/qwen3.8-27b', label: 'Qwen 3.8 27B (Default)' },
+      { id: 'openai/gpt-oss-120b', label: 'GPT-OSS 120B (Reasoning)' },
       { id: 'openai/gpt-oss-20b', label: 'GPT-OSS 20B (High Free Quota)' },
-      { id: 'qwen/qwen3-32b', label: 'Qwen 3 32B' },
-      { id: 'llama-3.3-70b-versatile', label: 'Llama 3.3 70B Versatile' },
-      { id: 'llama-3.1-8b-instant', label: 'Llama 3.1 8B Instant' },
     ],
     quantum_profile: {
       runtime_role: 'Primary Cloud Runtime',
@@ -31,27 +29,27 @@ const FALLBACK_CATALOG: LLMProviderOption[] = [
       best_quantum_tasks:
         'Interactive Composer circuit synthesis, live gate debugging, and Bell/GHZ walkthroughs.',
       trust_caveat:
-        '8B instant preset trades depth of multi-qubit entanglement derivations for speed; use 27B–70B presets for multi-step math.',
+        'Use 27B–120B presets for deeper multi-step QFT/entanglement math; 20B maximizes free-tier throughput.',
     },
   },
   {
     provider: 'openrouter',
     label: 'OpenRouter',
-    description: 'Multi-model router supporting OpenAI, Anthropic, DeepSeek, Qwen & Llama',
+    description: 'Multi-model router supporting OpenAI, Qwen & NVIDIA Nemotron models',
     default_model: 'qwen/qwen-2.5-72b-instruct',
     configured: false,
     models: [
       { id: 'qwen/qwen-2.5-72b-instruct', label: 'Qwen 2.5 72B Instruct' },
-      { id: 'meta-llama/llama-3.3-70b-instruct:free', label: 'Llama 3.3 70B (Free)' },
-      { id: 'deepseek/deepseek-chat-v3-0324:free', label: 'DeepSeek V3 (Free)' },
       { id: 'openai/gpt-4o-mini', label: 'OpenAI GPT-4o Mini' },
+      { id: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free', label: 'Nemotron 3 Nano 30B (Free)' },
+      { id: 'nvidia/nemotron-3.5-super-vl:free', label: 'Nemotron 3.5 Super (Free)' },
     ],
     quantum_profile: {
       runtime_role: 'Deep Reasoning & Math Router',
       deployment_scope: 'Cloud Multi-Provider Gateway',
       tool_calling_rating: 'High',
       tool_calling_note:
-        '70B/72B and GPT-4o Mini presets handle multi-qubit decompositions, swap/CNOT wiring, and parameter edits cleanly.',
+        '72B, GPT-4o Mini, and Nemotron tool presets handle multi-qubit decompositions, swap/CNOT wiring, and parameter edits cleanly.',
       math_formatting_rating: 'Very Strong',
       math_formatting_note:
         'Strongest clarity on QFT phase kickback, interference tables, QAOA ansatz logic, and reduced Bloch states.',
@@ -66,21 +64,21 @@ const FALLBACK_CATALOG: LLMProviderOption[] = [
   {
     provider: 'watsonx',
     label: 'IBM watsonx.ai',
-    description: 'Enterprise IBM Granite & Mistral foundation models',
+    description: 'Enterprise IBM Granite, Llama, Mistral & GPT-OSS foundation models',
     default_model: 'ibm/granite-4-h-small',
     configured: false,
     models: [
-      { id: 'ibm/granite-4-h-small', label: 'IBM Granite 4 H Small' },
-      { id: 'ibm/granite-3-8b-instruct', label: 'IBM Granite 3 8B Instruct' },
-      { id: 'mistralai/mistral-large', label: 'Mistral Large' },
+      { id: 'ibm/granite-4-h-small', label: 'IBM Granite 4 H Small (Default)' },
       { id: 'meta-llama/llama-3-3-70b-instruct', label: 'Llama 3.3 70B Instruct' },
+      { id: 'mistralai/mistral-small-3-1-24b-instruct-2503', label: 'Mistral Small 3.1 24B' },
+      { id: 'openai/gpt-oss-120b', label: 'OpenAI GPT-OSS 120B' },
     ],
     quantum_profile: {
       runtime_role: 'Enterprise Governed Fallback',
       deployment_scope: 'IBM Cloud watsonx.ai · Auditable project endpoint',
-      tool_calling_rating: 'Moderate–High',
+      tool_calling_rating: 'High',
       tool_calling_note:
-        'Mistral Large & Llama 3.3 70B handle batch mutations well; Granite models are conservative on complex tool chains.',
+        'Granite 4 H Small, Llama 3.3 70B, Mistral Small 3.1, and GPT-OSS 120B all emit verified circuit inspection and mutation tool calls.',
       math_formatting_rating: 'Structured & Conservative',
       math_formatting_note:
         'Concise step explanations with low speculation; relies closely on inspect_circuit and Qiskit evidence outputs.',
@@ -88,7 +86,7 @@ const FALLBACK_CATALOG: LLMProviderOption[] = [
       best_quantum_tasks:
         'Enterprise-governed quantum workflows, circuit auditing, and production fallback continuity.',
       trust_caveat:
-        'Requires both WATSONX_API_KEY and WATSONX_PROJECT_ID; prefer Mistral Large or 70B over 8B Granite for multi-gate synthesis.',
+        'Requires both WATSONX_API_KEY and WATSONX_PROJECT_ID; prefer Llama 3.3 70B or GPT-OSS 120B for deeper multi-qubit math.',
     },
   },
   {
@@ -98,9 +96,10 @@ const FALLBACK_CATALOG: LLMProviderOption[] = [
     default_model: 'qwen2.5:7b',
     configured: false,
     models: [
+      { id: 'qwen3.5:4b', label: 'Qwen 3.5 4B (Local)' },
+      { id: 'gemma4:12b', label: 'Gemma 4 12B (Local)' },
       { id: 'qwen2.5:7b', label: 'Qwen 2.5 7B' },
       { id: 'llama3.1:8b', label: 'Llama 3.1 8B' },
-      { id: 'mistral:7b', label: 'Mistral 7B' },
     ],
     quantum_profile: {
       runtime_role: 'Local Offline Development Runtime',

@@ -111,3 +111,26 @@ class TestPurity:
     def test_maximally_mixed_purity(self):
         bv = BlochVector(x=0, y=0, z=0)   # maximally mixed
         assert math.isclose(purity_from_bloch(bv), 0.5, rel_tol=1e-6)
+
+
+class TestBlochDensityMatrixYParity:
+    def test_plus_i_density_matrix_matches_statevector(self):
+        """|+i⟩ density matrix must match bloch_from_statevector (+Y = +1.0, not -1.0)."""
+        sv = _sv(1, 1j)
+        rho = np.outer(sv, np.conj(sv))
+        bv_sv = bloch_from_statevector(sv)
+        bv_dm = bloch_from_density_matrix(rho)
+        assert math.isclose(bv_sv.x, 0.0, abs_tol=1e-9)
+        assert math.isclose(bv_sv.y, 1.0, abs_tol=1e-9)
+        assert math.isclose(bv_dm.x, bv_sv.x, abs_tol=1e-9)
+        assert math.isclose(bv_dm.y, bv_sv.y, abs_tol=1e-9)
+        assert math.isclose(bv_dm.z, bv_sv.z, abs_tol=1e-9)
+
+    def test_minus_i_density_matrix_matches_statevector(self):
+        """|-i⟩ density matrix must produce -Y = -1.0 identically to statevector."""
+        sv = _sv(1, -1j)
+        rho = np.outer(sv, np.conj(sv))
+        bv_sv = bloch_from_statevector(sv)
+        bv_dm = bloch_from_density_matrix(rho)
+        assert math.isclose(bv_dm.y, -1.0, abs_tol=1e-9)
+        assert math.isclose(bv_dm.y, bv_sv.y, abs_tol=1e-9)

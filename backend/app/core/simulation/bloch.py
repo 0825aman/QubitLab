@@ -5,10 +5,10 @@ For single-qubit pure states: Bloch vector is derived from the statevector.
 For entangled/mixed states: Bloch vector is derived from the reduced density matrix.
 
 Mathematical reference:
-  Given density matrix ρ = [[ρ00, ρ01], [ρ10, ρ11]]:
-    r_x = 2 * Re(ρ01)
-    r_y = 2 * Im(ρ01)  (note: Im(ρ01) = -Im(ρ10))
-    r_z = ρ00 - ρ11
+  Given density matrix ρ = [[ρ00, ρ01], [ρ10, ρ11]] = |ψ⟩⟨ψ| = [[|α|², αβ*], [α*β, |β|²]]:
+    r_x = Tr(ρ X) = 2 * Re(ρ01)
+    r_y = Tr(ρ Y) = 2 * Im(ρ10) = -2 * Im(ρ01)
+    r_z = Tr(ρ Z) = ρ00 - ρ11
 
   Purity = Tr(ρ²) = 0.5 * (1 + |r|²)
   For pure states |r| = 1 → purity = 1.
@@ -47,7 +47,8 @@ def bloch_from_density_matrix(rho: np.ndarray) -> BlochVector:
     rho must be a numpy array with shape (2, 2) and complex dtype.
     """
     r_x = 2.0 * float(np.real(rho[0, 1]))
-    r_y = 2.0 * float(np.imag(rho[0, 1]))   # Im(ρ01); note ρ10 = ρ01*
+    # ρ = 1/2 (I + r_x X + r_y Y + r_z Z) => ρ01 = (r_x - i r_y) / 2 => r_y = -2 Im(ρ01)
+    r_y = -2.0 * float(np.imag(rho[0, 1]))
     r_z = float(np.real(rho[0, 0])) - float(np.real(rho[1, 1]))
     return BlochVector(x=r_x, y=r_y, z=r_z)
 

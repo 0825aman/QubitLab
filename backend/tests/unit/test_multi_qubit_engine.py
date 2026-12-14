@@ -394,3 +394,28 @@ def test_entanglement_ghz_three_qubits():
     assert info.is_entangled is True
     # C(3,2) = 3 pairs
     assert len(info.entangled_pairs) == 3
+
+
+def test_multi_qubit_h_then_s_matches_plus_i_y_axis():
+    """H then S on q0 in a 2-qubit circuit must match +Y (+1.0), not -Y."""
+    c = Circuit.empty(project_id="t", name="HS", num_qubits=2)
+    c.gates.append(_gate(GateType.H, targets=["q0"], controls=[], step=0))
+    c.gates.append(_gate(GateType.S, targets=["q0"], controls=[], step=1))
+    result = simulate_circuit(c)
+    q0 = next(q for q in result.per_qubit if q.qubit_id == "q0")
+    assert abs(q0.bloch_vector.x) < 1e-6
+    assert abs(q0.bloch_vector.y - 1.0) < 1e-6
+    assert abs(q0.bloch_vector.z) < 1e-6
+    assert q0.state_label == "|+i⟩ (+Y)"
+
+
+def test_multi_qubit_rx_pi_over_2_matches_minus_i_y_axis():
+    """RX(π/2) on |0⟩ rotates by +90° right-hand around +X to |-i⟩ (0, -1, 0)."""
+    c = Circuit.empty(project_id="t", name="RX", num_qubits=2)
+    c.gates.append(_gate(GateType.RX, targets=["q0"], controls=[], step=0, theta=math.pi / 2))
+    result = simulate_circuit(c)
+    q0 = next(q for q in result.per_qubit if q.qubit_id == "q0")
+    assert abs(q0.bloch_vector.x) < 1e-6
+    assert abs(q0.bloch_vector.y + 1.0) < 1e-6
+    assert abs(q0.bloch_vector.z) < 1e-6
+    assert q0.state_label == "|-i⟩ (-Y)"

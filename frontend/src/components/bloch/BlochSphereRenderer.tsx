@@ -19,48 +19,42 @@ import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import type { BlochVector } from '../../types/simulation'
-import { qToThree } from '../../utils/blochCoordinates'
+import { blochMagnitude, getGateRotation, qToThree } from '../../utils/blochCoordinates'
 import { useUIStore } from '../../store/uiStore'
 
 interface Props {
   blochVector: BlochVector
   magnitude?: number
-  /** Raw gate type key — only changes when a gate is actually applied. */
+  /** Raw gate type key — only triggers rotation physics when the state changes. */
   gateType?: string
+  /** Rotation angle in radians for parameterized gates (RX, RY, RZ). */
+  gateAngle?: number
+  /** When true, reverses the gate rotation angle (used when stepping backward). */
+  invertAngle?: boolean
+  /** Optional starting quantum vector when animating a single-step transition from initial state. */
+  initialVectorOverride?: BlochVector
+  /** Non-empty token signals an explicit reset (clears dotted trail & snaps immediately). */
+  resetSignal?: string
+  /** Key identifying which qubit/mode is active so switching tabs snaps without drawing a false trail. */
+  stateKey?: string
   className?: string
-}
-
-// ── Gate physical rotation: axis (quantum frame) + angle (radians) ────────────
-// axis is normalised inside the effect.
-// angle: the gate's full rotation angle around that axis.
-const GATE_PHYSICS: Record<string, {
-  axis: { x: number; y: number; z: number }
-  angle: number
-}> = {
-  X:    { axis: { x: 1, y: 0, z: 0 }, angle: Math.PI },         // 180° around X
-  Y:    { axis: { x: 0, y: 1, z: 0 }, angle: Math.PI },         // 180° around Y
-  Z:    { axis: { x: 0, y: 0, z: 1 }, angle: Math.PI },         // 180° around Z
-  H:    { axis: { x: 1, y: 0, z: 1 }, angle: Math.PI },         // 180° around (X+Z)/√2
-  S:    { axis: { x: 0, y: 0, z: 1 }, angle: Math.PI / 2 },     // 90° around Z
-  Sdg:  { axis: { x: 0, y: 0, z: 1 }, angle: -Math.PI / 2 },   // -90° around Z
-  T:    { axis: { x: 0, y: 0, z: 1 }, angle: Math.PI / 4 },     // 45° around Z
-  Tdg:  { axis: { x: 0, y: 0, z: 1 }, angle: -Math.PI / 4 },   // -45° around Z
-  SX:   { axis: { x: 1, y: 0, z: 0 }, angle: Math.PI / 2 },     // 90° around X
-  SXdg: { axis: { x: 1, y: 0, z: 0 }, angle: -Math.PI / 2 },   // -90° around X
-  // Rotation gates: angle comes from the theta parameter stored in gateAngleRef
-  RX:   { axis: { x: 1, y: 0, z: 0 }, angle: Math.PI / 2 },    // placeholder; overridden at runtime
-  RY:   { axis: { x: 0, y: 1, z: 0 }, angle: Math.PI / 2 },
-  RZ:   { axis: { x: 0, y: 0, z: 1 }, angle: Math.PI / 2 },
 }
 
 const ANIM_DURATION  = 50       // frames (~833ms at 60fps)
 const MAX_TRAIL      = 150
+const MAX_DOTS       = 64
+const DOT_SPACING    = 0.115    // arc distance between 3D dotted trajectory beads
 const AXIS_LINGER_MS = 2500     // ms axis stays visible after animation ends
 
 export default function BlochSphereRenderer({
   blochVector,
   magnitude = 1,
   gateType = '',
+  gateAngle,
+  invertAngle = false,
+  initialVectorOverride,
+  resetSignal,
+  stateKey = 'playground',
   className = '',
 }: Props) {
   const mountRef = useRef<HTMLDivElement>(null)
@@ -69,9 +63,13 @@ export default function BlochSphereRenderer({
   const cameraRef     = useRef<THREE.PerspectiveCamera | null>(null)
   const controlsRef   = useRef<OrbitControls | null>(null)
   const sceneRef      = useRef<THREE.Scene | null>(null)
-  const stateArrowRef = useRef<THREE.ArrowHelper | null>(null)
-  const rotAxisRef    = useRef<THREE.Line | null>(null)
-  const trailRef      = useRef<THREE.Line | null>(null)
+  const stateArrowRef  = useRef<THREE.ArrowHelper | null>(null)
+  const mixedCoreRef   = useRef<THREE.Mesh | null>(null)
+  const rotAxisRef     = useRef<THREE.Line | null>(null)
+  const trailRef       = useRef<THREE.Line | null>(null)
+  const trailDotsRef   = useRef<THREE.InstancedMesh | null>(null)
+  const startDotRef    = useRef<THREE.Mesh | null>(null)
+  const startRadialRef = useRef<THREE.Line | null>(null)
   const themeTargetsRef = useRef<{
     sphereFill: THREE.MeshBasicMaterial
     sphereWire: THREE.MeshBasicMaterial
@@ -94,9 +92,17 @@ export default function BlochSphereRenderer({
     animProgress: 0,
     animAngle:    0,
     animAxis:     new THREE.Vector3(0, 1, 0),
-    startVec:     new THREE.Vector3(0, 1, 0),   // Three.js coords at start
-    currentVec:   new THREE.Vector3(0, 1, 0),   // Three.js coords (live)
+    startVec:     new THREE.Vector3(0, 1, 0),   // Three.js normalized coords at start of rotation
+    startMag:     1,
+    targetDir:    new THREE.Vector3(0, 1, 0),   // Three.js normalized coords at end of rotation
+    targetMag:    1,
+    settledDir:   new THREE.Vector3(0, 1, 0),   // Committed backend direction across animations
+    settledMag:   1,
+    lastStateKey: stateKey,
+    currentVec:   new THREE.Vector3(0, 1, 0),   // Live direction in animation loop
     trailCount:   0,
+    dotCount:     0,
+    lastDotPos:   new THREE.Vector3(0, 1, 0),
   })
 
   // ─── Scene setup (runs once on mount) ───────────────────────────────────────
@@ -216,14 +222,21 @@ export default function BlochSphereRenderer({
       labels: labelEntries,
     }
 
-    // ── State vector arrow (yellow) ───────────────────────────────────────────
+    // ── State vector arrow (yellow/amber) & maximally-mixed origin marker ─────
     const initDir = new THREE.Vector3(0, 1, 0)   // |0⟩ → Three.js (0,1,0)
     const stateArrow = new THREE.ArrowHelper(initDir, new THREE.Vector3(), 1.0, 0xfacc15, 0.14, 0.08)
     scene.add(stateArrow)
     stateArrowRef.current = stateArrow
 
-    // ── Rotation axis (cyan dashed, initially hidden) ─────────────────────────
-    // Geometry is rebuilt on every gate application; initial points are placeholders.
+    const mixedCore = new THREE.Mesh(
+      new THREE.SphereGeometry(0.085, 20, 20),
+      new THREE.MeshBasicMaterial({ color: 0xfb923c, transparent: true, opacity: 0.92 }),
+    )
+    mixedCore.visible = false
+    scene.add(mixedCore)
+    mixedCoreRef.current = mixedCore
+
+    // ── Rotation axis (cyan/blue dashed, initially hidden) ────────────────────
     const axisGeo  = new THREE.BufferGeometry().setFromPoints([
       new THREE.Vector3(0, -1.5, 0),
       new THREE.Vector3(0,  1.5, 0),
@@ -232,7 +245,7 @@ export default function BlochSphereRenderer({
       color:     0x22d3ee,
       dashSize:  0.08,
       gapSize:   0.05,
-      linewidth: 2,          // only works in WebGL2 / some GPUs; fallback is fine
+      linewidth: 2,
     })
     const axisLine = new THREE.Line(axisGeo, axisMat)
     axisLine.computeLineDistances()
@@ -240,24 +253,108 @@ export default function BlochSphereRenderer({
     scene.add(axisLine)
     rotAxisRef.current = axisLine
 
-    // ── Rotation trail (yellow-orange, initially hidden) ──────────────────────
+    // ── Initial-state anchor marker & dashed ghost radial (|ψ₀⟩) ──────────────
+    const startDot = new THREE.Mesh(
+      new THREE.SphereGeometry(0.042, 16, 16),
+      new THREE.MeshBasicMaterial({ color: 0xf472b6, transparent: true, opacity: 0.95 }),
+    )
+    startDot.visible = false
+    scene.add(startDot)
+    startDotRef.current = startDot
+
+    const startRadialGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(0, 1, 0),
+    ])
+    const startRadialMat = new THREE.LineDashedMaterial({
+      color:       0xf472b6,
+      dashSize:    0.05,
+      gapSize:     0.035,
+      transparent: true,
+      opacity:     0.78,
+    })
+    const startRadial = new THREE.Line(startRadialGeo, startRadialMat)
+    startRadial.computeLineDistances()
+    startRadial.visible = false
+    scene.add(startRadial)
+    startRadialRef.current = startRadial
+
+    // ── Dotted rotation trail (dashed curve + 3D spherical dot markers) ────────
     const trailPositions = new Float32Array(MAX_TRAIL * 3)
+    const trailDistances = new Float32Array(MAX_TRAIL)
     const trailGeo  = new THREE.BufferGeometry()
     trailGeo.setAttribute('position', new THREE.BufferAttribute(trailPositions, 3))
+    trailGeo.setAttribute('lineDistance', new THREE.BufferAttribute(trailDistances, 1))
     trailGeo.setDrawRange(0, 0)
     const trailLine = new THREE.Line(
       trailGeo,
-      new THREE.LineBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.75 }),
+      new THREE.LineDashedMaterial({
+        color:       0xfde047,
+        dashSize:    0.05,
+        gapSize:     0.04,
+        transparent: true,
+        opacity:     0.88,
+      }),
     )
     trailLine.visible = false
     scene.add(trailLine)
     trailRef.current = trailLine
+
+    const dotGeo  = new THREE.SphereGeometry(0.022, 10, 10)
+    const dotMat  = new THREE.MeshBasicMaterial({
+      color:       0xfde047,
+      transparent: true,
+      opacity:     0.95,
+    })
+    const trailDots = new THREE.InstancedMesh(dotGeo, dotMat, MAX_DOTS)
+    trailDots.count = 0
+    trailDots.visible = false
+    trailDots.frustumCulled = false
+    scene.add(trailDots)
+    trailDotsRef.current = trailDots
+
+    const dummy = new THREE.Object3D()
+    const appendTrailPoint = (pt: THREE.Vector3, forceDot = false) => {
+      const anim = animRef.current
+      if (anim.trailCount < MAX_TRAIL) {
+        const posArr = trailGeo.attributes.position.array as Float32Array
+        const distArr = trailGeo.attributes.lineDistance.array as Float32Array
+        const idx = anim.trailCount
+        posArr[idx * 3]     = pt.x
+        posArr[idx * 3 + 1] = pt.y
+        posArr[idx * 3 + 2] = pt.z
+        if (idx === 0) {
+          distArr[0] = 0
+        } else {
+          const dx = pt.x - posArr[(idx - 1) * 3]
+          const dy = pt.y - posArr[(idx - 1) * 3 + 1]
+          const dz = pt.z - posArr[(idx - 1) * 3 + 2]
+          distArr[idx] = distArr[idx - 1] + Math.hypot(dx, dy, dz)
+        }
+        anim.trailCount++
+        trailGeo.attributes.position.needsUpdate = true
+        trailGeo.attributes.lineDistance.needsUpdate = true
+        trailGeo.setDrawRange(0, anim.trailCount)
+      }
+
+      const movedEnough = pt.distanceTo(anim.lastDotPos) >= DOT_SPACING
+      if ((movedEnough || forceDot) && anim.dotCount < MAX_DOTS && pt.length() > 0.04) {
+        dummy.position.copy(pt)
+        dummy.updateMatrix()
+        trailDots.setMatrixAt(anim.dotCount, dummy.matrix)
+        anim.dotCount++
+        trailDots.count = anim.dotCount
+        trailDots.instanceMatrix.needsUpdate = true
+        anim.lastDotPos.copy(pt)
+      }
+    }
 
     // ── Animation / render loop ───────────────────────────────────────────────
     const animate = () => {
       rafRef.current = requestAnimationFrame(animate)
       const anim = animRef.current
       const sa   = stateArrowRef.current!
+      const mc   = mixedCoreRef.current!
 
       if (anim.isAnimating) {
         anim.animProgress += 1 / ANIM_DURATION
@@ -281,23 +378,24 @@ export default function BlochSphereRenderer({
           .clone()
           .applyAxisAngle(anim.animAxis, anim.animAngle * ease)
 
-        // Normalise only for direction; magnitude separately scales the arrow
-        const dir = anim.currentVec.clone().normalize()
-        sa.setDirection(dir)
-        sa.setLength(magnitude, 0.14 * magnitude, 0.08 * magnitude)
+        const r   = anim.startMag + (anim.targetMag - anim.startMag) * ease
+        const dir = done ? anim.targetDir.clone() : anim.currentVec.clone().normalize()
 
-        // Append to trail (world-space positions, so orbit doesn't affect it)
-        const trail = trailRef.current!
-        if (anim.trailCount < MAX_TRAIL) {
-          const pos = trail.geometry.attributes.position.array as Float32Array
-          const cv  = dir
-          pos[anim.trailCount * 3]     = cv.x
-          pos[anim.trailCount * 3 + 1] = cv.y
-          pos[anim.trailCount * 3 + 2] = cv.z
-          anim.trailCount++
-          trail.geometry.attributes.position.needsUpdate = true
-          trail.geometry.setDrawRange(0, anim.trailCount)
+        if (done && anim.targetMag < 1e-4) {
+          sa.visible = false
+          mc.visible = true
+          anim.currentVec.copy(anim.targetDir)
+        } else {
+          mc.visible = false
+          sa.visible = true
+          const len = Math.max(done ? anim.targetMag : r, 0.04)
+          sa.setDirection(dir)
+          sa.setLength(len, 0.14 * len, 0.08 * len)
+          if (done) anim.currentVec.copy(anim.targetDir)
         }
+
+        const tipPos = dir.clone().multiplyScalar(done ? anim.targetMag : r)
+        appendTrailPoint(tipPos, done && tipPos.distanceTo(anim.lastDotPos) >= 0.035)
       }
 
       controls.update()
@@ -344,14 +442,34 @@ export default function BlochSphereRenderer({
     if (stateArrowRef.current) {
       stateArrowRef.current.setColor(isDark ? 0xfacc15 : 0xd97706)
     }
+    if (mixedCoreRef.current) {
+      ;(mixedCoreRef.current.material as THREE.MeshBasicMaterial).color.setHex(
+        isDark ? 0xfb923c : 0xea580c,
+      )
+    }
     if (rotAxisRef.current) {
       ;(rotAxisRef.current.material as THREE.LineDashedMaterial).color.setHex(
-        isDark ? 0x4589ff : 0x0f62fe,
+        isDark ? 0x22d3ee : 0x0284c7,
       )
     }
     if (trailRef.current) {
-      ;(trailRef.current.material as THREE.LineBasicMaterial).color.setHex(
-        isDark ? 0xfde047 : 0xb45309,
+      ;(trailRef.current.material as THREE.LineDashedMaterial).color.setHex(
+        isDark ? 0xfde047 : 0xd97706,
+      )
+    }
+    if (trailDotsRef.current) {
+      ;(trailDotsRef.current.material as THREE.MeshBasicMaterial).color.setHex(
+        isDark ? 0xfde047 : 0xea580c,
+      )
+    }
+    if (startDotRef.current) {
+      ;(startDotRef.current.material as THREE.MeshBasicMaterial).color.setHex(
+        isDark ? 0xf472b6 : 0xdb2777,
+      )
+    }
+    if (startRadialRef.current) {
+      ;(startRadialRef.current.material as THREE.LineDashedMaterial).color.setHex(
+        isDark ? 0xf472b6 : 0xdb2777,
       )
     }
 
@@ -373,35 +491,81 @@ export default function BlochSphereRenderer({
   }, [resolvedTheme])
 
   // ─── Trigger animation whenever the backend sends a new Bloch vector ─────────
-  // gateType is intentionally NOT in dependencies — it is read via a ref
-  // so that gate selection from the dropdown doesn't wipe the trail.
-  const gateTypeRef = useRef(gateType)
-  useEffect(() => { gateTypeRef.current = gateType })
+  // gateType / gateAngle / invertAngle / initialVectorOverride are synced via refs
+  // so changing dropdown options never cancels an existing trail until Apply is clicked.
+  const gateParamsRef = useRef({ gateType, gateAngle, invertAngle, initialVectorOverride })
+  useEffect(() => {
+    gateParamsRef.current = { gateType, gateAngle, invertAngle, initialVectorOverride }
+  })
 
   useEffect(() => {
-    const anim       = animRef.current
-    const stateArrow = stateArrowRef.current
-    const rotAxis    = rotAxisRef.current
-    const trail      = trailRef.current
-    if (!stateArrow || !rotAxis || !trail) return
+    const anim        = animRef.current
+    const stateArrow  = stateArrowRef.current
+    const mixedCore   = mixedCoreRef.current
+    const rotAxis     = rotAxisRef.current
+    const trail       = trailRef.current
+    const trailDots   = trailDotsRef.current
+    const startDot    = startDotRef.current
+    const startRadial = startRadialRef.current
+    if (!stateArrow || !mixedCore || !rotAxis || !trail || !trailDots || !startDot || !startRadial) return
 
     // ── Convert new target Bloch vector to Three.js coords ───────────────────
-    const tgt       = qToThree(blochVector)
-    const targetVec = new THREE.Vector3(tgt.x, tgt.y, tgt.z)
-      .multiplyScalar(Math.max(magnitude, 0.001))
-    const targetDir = targetVec.clone().normalize()
+    const targetMag = Math.min(1, Math.max(0, magnitude))
+    const rawTgt    = qToThree(blochVector)
+    const rawVec    = new THREE.Vector3(rawTgt.x, rawTgt.y, rawTgt.z)
+    const targetDir = rawVec.length() > 1e-6 ? rawVec.clone().normalize() : new THREE.Vector3(0, 1, 0)
+
+    const { gateType: gt, gateAngle: gAngle, invertAngle: invert, initialVectorOverride: originBV } = gateParamsRef.current
+    const stateKeyChanged = anim.lastStateKey !== stateKey
+    anim.lastStateKey = stateKey
+
+    const snapWithoutTrail = Boolean(resetSignal) || (stateKeyChanged && !originBV)
+
+    if (snapWithoutTrail) {
+      anim.isAnimating = false
+      anim.settledDir.copy(targetDir)
+      anim.settledMag = targetMag
+      anim.currentVec.copy(targetDir)
+      trail.visible = false
+      trail.geometry.setDrawRange(0, 0)
+      trailDots.visible = false
+      trailDots.count = 0
+      startDot.visible = false
+      startRadial.visible = false
+      rotAxis.visible = false
+      if (targetMag < 1e-4) {
+        stateArrow.visible = false
+        mixedCore.visible = true
+      } else {
+        mixedCore.visible = false
+        stateArrow.visible = true
+        stateArrow.setDirection(targetDir)
+        stateArrow.setLength(targetMag, 0.14 * targetMag, 0.08 * targetMag)
+      }
+      return
+    }
+
+    // Starting point for this transition: explicit circuit origin OR committed previous target
+    const startDir = originBV
+      ? (() => {
+          const o = qToThree(originBV)
+          const v = new THREE.Vector3(o.x, o.y, o.z)
+          return v.length() > 1e-6 ? v.normalize() : new THREE.Vector3(0, 1, 0)
+        })()
+      : anim.settledDir.clone()
+    const startMag = originBV ? blochMagnitude(originBV) : anim.settledMag
+
+    // Commit new settled destination immediately so rapid clicks start cleanly from target
+    anim.settledDir.copy(targetDir)
+    anim.settledMag = targetMag
 
     // ── Determine gate rotation axis and angle ────────────────────────────────
-    const gt      = gateTypeRef.current
-    const physics = GATE_PHYSICS[gt]
+    const physics = getGateRotation(gt, gAngle)
 
-    if (physics) {
-      // Convert quantum-frame axis to Three.js coords and normalise
+    if (physics && startMag >= 1e-4 && targetMag >= 1e-4) {
       const ta = qToThree(physics.axis)
       const threeAxis = new THREE.Vector3(ta.x, ta.y, ta.z).normalize()
 
-      // --- SET ROTATION AXIS LINE ---
-      // The axis line extends from -1.5 to +1.5 along the gate's rotation axis
       const p1 = threeAxis.clone().multiplyScalar(-1.5)
       const p2 = threeAxis.clone().multiplyScalar( 1.5)
       rotAxis.geometry.setFromPoints([p1, p2])
@@ -409,19 +573,11 @@ export default function BlochSphereRenderer({
       rotAxis.visible = true
       if (axisLingerRef.current) clearTimeout(axisLingerRef.current)
 
-      // Store axis for the animation loop
       anim.animAxis.copy(threeAxis)
-
-      // --- ANIMATION ANGLE ---
-      // Use the gate's true rotation angle, not the arc between start and end.
-      // This correctly shows the physical rotation (e.g. H rotates 180° around
-      // the X+Z diagonal, even though the state only moves 90° of arc).
-      anim.animAngle = physics.angle
-
+      anim.animAngle = invert ? -physics.angle : physics.angle
     } else {
-      // No known physics (e.g. reset or unknown gate): shortest geodesic arc
-      const current = anim.currentVec.clone().normalize()
-      const cross   = current.clone().cross(targetDir)
+      // Geodesic arc fallback (multi-qubit change or non-unitary/unknown transition)
+      const cross = startDir.clone().cross(targetDir)
       if (cross.length() > 1e-5) {
         anim.animAxis.copy(cross.normalize())
         const p1 = anim.animAxis.clone().multiplyScalar(-1.5)
@@ -430,39 +586,75 @@ export default function BlochSphereRenderer({
         rotAxis.computeLineDistances()
         rotAxis.visible = true
         if (axisLingerRef.current) clearTimeout(axisLingerRef.current)
+      } else {
+        anim.animAxis.set(0, 1, 0)
       }
-      const dot = Math.max(-1, Math.min(1, current.dot(targetDir)))
+      const dot = Math.max(-1, Math.min(1, startDir.dot(targetDir)))
       anim.animAngle = Math.acos(dot)
     }
 
-    // ── Edge-case: already at target ─────────────────────────────────────────
-    const currentDir = anim.currentVec.clone().normalize()
-    const dot        = Math.max(-1, Math.min(1, currentDir.dot(targetDir)))
-    if (Math.abs(dot - 1) < 1e-6 && !physics) {
-      // No visible movement — just snap arrow, keep axis visible
-      stateArrow.setDirection(targetDir)
-      stateArrow.setLength(magnitude, 0.14 * magnitude, 0.08 * magnitude)
+    // ── Edge-case: zero-angle gate or identical state with no gate physics ───
+    const dot = Math.max(-1, Math.min(1, startDir.dot(targetDir)))
+    const noRotation = Math.abs(anim.animAngle) < 1e-6 || (Math.abs(dot - 1) < 1e-6 && !physics && Math.abs(startMag - targetMag) < 1e-4)
+    if (noRotation) {
+      anim.isAnimating = false
+      startDot.visible = false
+      startRadial.visible = false
+      trail.visible = false
+      trailDots.visible = false
+      if (targetMag < 1e-4) {
+        stateArrow.visible = false
+        mixedCore.visible = true
+      } else {
+        mixedCore.visible = false
+        stateArrow.visible = true
+        stateArrow.setDirection(targetDir)
+        stateArrow.setLength(targetMag, 0.14 * targetMag, 0.08 * targetMag)
+      }
       anim.currentVec.copy(targetDir)
       return
     }
 
-    // ── Start animation ───────────────────────────────────────────────────────
-    // startVec is the CURRENT position (not normalised — includes magnitude)
-    anim.startVec.copy(anim.currentVec.clone().normalize())
+    // ── Show |ψ₀⟩ start state anchor + dashed radial ──────────────────────────
+    const startTip = startDir.clone().multiplyScalar(startMag)
+    if (startMag >= 1e-4) {
+      startDot.position.copy(startTip)
+      startDot.visible = true
+      startRadial.geometry.setFromPoints([new THREE.Vector3(0, 0, 0), startTip])
+      startRadial.computeLineDistances()
+      startRadial.visible = true
+    } else {
+      startDot.visible = false
+      startRadial.visible = false
+    }
+
+    // ── Initialize animation & seed trail at |ψ₀⟩ ─────────────────────────────
+    anim.startVec.copy(startDir)
+    anim.startMag = startMag
+    anim.targetDir.copy(targetDir)
+    anim.targetMag = targetMag
+    anim.currentVec.copy(startDir)
     anim.animProgress = 0
     anim.isAnimating  = true
 
-    // Clear trail and restart
-    anim.trailCount = 0
-    trail.visible   = true
-    trail.geometry.setDrawRange(0, 0)
+    // Reset trail line + 3D dots cleanly and place origin point
+    const posArr = trail.geometry.attributes.position.array as Float32Array
+    const distArr = trail.geometry.attributes.lineDistance.array as Float32Array
+    posArr[0] = startTip.x
+    posArr[1] = startTip.y
+    posArr[2] = startTip.z
+    distArr[0] = 0
+    trail.geometry.attributes.position.needsUpdate = true
+    trail.geometry.attributes.lineDistance.needsUpdate = true
+    trail.geometry.setDrawRange(0, 1)
+    trail.visible = true
 
-    // After animation the currentVec must land exactly on targetDir
-    // We pre-set it so the final frame snaps correctly
-    // (the loop will overwrite during animation; this is a safety net)
-    anim.currentVec.copy(targetDir)
-
-  }, [blochVector, magnitude]) // ← gateType intentionally omitted
+    anim.trailCount = 1
+    anim.dotCount   = 0
+    anim.lastDotPos.copy(startTip)
+    trailDots.count = 0
+    trailDots.visible = true
+  }, [blochVector, magnitude, stateKey, resetSignal]) // ← gateType/gateAngle read via refs
 
   return (
     <div
