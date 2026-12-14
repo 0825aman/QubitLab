@@ -11,7 +11,7 @@
  *   physical rotation, not the shortest geodesic arc.
  *
  * Trail: persists until the NEXT gate is applied (not on a timer).
- * Axis: shown during and after animation for AXIS_LINGER_MS.
+ * Axis: persists until the NEXT gate is applied or reset (not on a timer).
  * Resize: ResizeObserver keeps canvas in sync with panel drag.
  */
 
@@ -45,7 +45,6 @@ const MAX_TRAIL          = 150
 const MAX_DOTS           = 72
 const DOT_SPACING        = 0.095    // arc distance between 3D dotted trajectory spheres
 const TRAIL_RADIUS_SCALE = 1.018    // lift trail just outside sphere wireframe so it never clips
-const AXIS_LINGER_MS     = 2500     // ms axis stays visible after animation ends
 
 export default function BlochSphereRenderer({
   blochVector,
@@ -85,7 +84,6 @@ export default function BlochSphereRenderer({
   } | null>(null)
   const resolvedTheme = useUIStore((s) => s.resolvedTheme)
   const rafRef        = useRef<number>(0)
-  const axisLingerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   // Animation state — mutated inside the RAF loop, never triggers React renders
   const animRef = useRef({
@@ -367,11 +365,7 @@ export default function BlochSphereRenderer({
         if (done) {
           anim.animProgress = 1
           anim.isAnimating  = false
-          // Linger: keep axis visible for AXIS_LINGER_MS after animation ends
-          if (axisLingerRef.current) clearTimeout(axisLingerRef.current)
-          axisLingerRef.current = setTimeout(() => {
-            if (rotAxisRef.current) rotAxisRef.current.visible = false
-          }, AXIS_LINGER_MS)
+          // Axis stays visible permanently until the next gate is applied or state resets
         }
 
         // Cubic ease-in-out
@@ -426,7 +420,6 @@ export default function BlochSphereRenderer({
     return () => {
       ro.disconnect()
       cancelAnimationFrame(rafRef.current)
-      if (axisLingerRef.current) clearTimeout(axisLingerRef.current)
       themeTargetsRef.current = null
       renderer.dispose()
       if (mount.contains(renderer.domElement)) mount.removeChild(renderer.domElement)
@@ -578,7 +571,6 @@ export default function BlochSphereRenderer({
       rotAxis.geometry.setFromPoints([p1, p2])
       rotAxis.computeLineDistances()
       rotAxis.visible = true
-      if (axisLingerRef.current) clearTimeout(axisLingerRef.current)
 
       anim.animAxis.copy(threeAxis)
       anim.animAngle = invert ? -physics.angle : physics.angle
@@ -592,7 +584,6 @@ export default function BlochSphereRenderer({
         rotAxis.geometry.setFromPoints([p1, p2])
         rotAxis.computeLineDistances()
         rotAxis.visible = true
-        if (axisLingerRef.current) clearTimeout(axisLingerRef.current)
       } else {
         anim.animAxis.set(0, 1, 0)
       }
