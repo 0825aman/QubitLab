@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="./assets/project-hero.svg" width="100%" alt="QubitLab project banner">
+<img src="./banner.svg" width="100%" alt="QubitLab project banner">
 
 </div>
 
