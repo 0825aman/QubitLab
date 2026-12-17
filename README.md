@@ -1,3 +1,9 @@
+<div align="center">
+
+<img src="./assets/project-hero.svg" width="100%" alt="QubitLab project banner">
+
+</div>
+
 # QubitLab
 
 An AI-powered, agentic quantum computing playground.

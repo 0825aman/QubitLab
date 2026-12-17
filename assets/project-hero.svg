@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="180" viewBox="0 0 900 180">
+<rect width="900" height="180" rx="16" fill="#100A2B"/>
+<path d="M0 170C180 135 300 170 470 122S740 155 900 88V180H0Z" fill="#A970FF" opacity=".10"/>
+<g transform-origin="790px 90px"><animateTransform attributeName="transform" type="rotate" from="0 790 90" to="360 790 90" dur="8s" repeatCount="indefinite"/></g><circle cx="790" cy="90" r="62" fill="none" stroke="#A970FF" stroke-width="2" opacity=".55"/><circle cx="790" cy="28" r="8" fill="#A970FF"/>
+<text x="55" y="75" font-family="Segoe UI,Arial,sans-serif" font-size="38" font-weight="700" fill="#FFFFFF">QubitLab</text>
+<text x="58" y="112" font-family="Segoe UI,Arial,sans-serif" font-size="17" fill="#C4B5FD">Agentic quantum computing playground</text>
+<text x="58" y="145" font-family="Segoe UI,Arial,sans-serif" font-size="13" fill="#FFFFFF" opacity=".72">Python • FastAPI • React • LangGraph • Qiskit</text>
+</svg>
